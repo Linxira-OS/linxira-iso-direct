@@ -339,6 +339,15 @@ if ! bsdtar -tf "$crash_watch_package" | grep -q 'linxira_crash_watch/skills/dia
   printf 'The crash-watch artifact does not contain the diagnose-crash skill.\n' >&2
   exit 1
 fi
+# 2026-11-10: 上游换了桌面前端(v1.5.0 起 zeta-desktop tar.gz, 旧 zetawork
+# Arch 包资产停产)。载荷门禁确保拉到的确实是新桌面 —— 旧 1.4.10 产物
+# 没有这些路径, 构建直接失败, 不会把旧桌面悄悄装进镜像。
+validate_package_artifact "$zeta_package" linxira-zeta \
+  usr/bin/zeta-desktop \
+  opt/linxira-zeta/zeta-desktop \
+  usr/share/applications/linxira-zeta.desktop \
+  usr/share/icons/hicolor/512x512/apps/linxira-zeta.png \
+  usr/share/licenses/linxira-zeta/LICENSE
 validate_package_artifact "$hooks_package" linxira-hooks \
   usr/bin/linxira-update-initramfs \
   usr/share/licenses/linxira-hooks/LICENSE

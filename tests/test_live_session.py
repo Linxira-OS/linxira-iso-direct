@@ -269,12 +269,17 @@ class LiveSessionTests(unittest.TestCase):
     def test_zeta_ships_by_default_while_bio_sdk_stays_forbidden(self):
         # 2026-10-25: Zeta 是系统默认组件(桌面版预装、随 update 升级);
         # bio-sdk 不进系统, 构建期必须硬拒绝。
+        # 2026-11-10: 上游桌面前端换代(v1.5.0 zeta-desktop tar.gz); 构建期
+        # 载荷门禁必须钉住新桌面路径, 旧 zetawork 产物不得入镜像。
         target_packages = set(TARGET_PACKAGES.read_text(encoding="utf-8").splitlines())
         self.assertIn("linxira-zeta", target_packages)
         self.assertNotIn("linxira-bio-sdk", target_packages)
         build = BUILD_SCRIPT.read_text(encoding="utf-8")
         self.assertIn("grep -E '^linxira-bio-sdk(-|$)'", build)
         self.assertNotIn("grep -E '^linxira-(bio-sdk|zeta)", build)
+        self.assertIn('validate_package_artifact "$zeta_package" linxira-zeta', build)
+        self.assertIn("opt/linxira-zeta/zeta-desktop", build)
+        self.assertIn("usr/share/applications/linxira-zeta.desktop", build)
 
     def test_system_software_is_package_owned_in_live_and_target(self):
         live_packages = set(LIVE_PACKAGES.read_text(encoding="utf-8").splitlines())
