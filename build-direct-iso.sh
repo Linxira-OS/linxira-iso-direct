@@ -2,7 +2,7 @@
 set -euo pipefail
 
 usage() {
-  printf 'Usage: %s --shelly-package PATH --calamares-package PATH --artwork-package PATH --catalog-package PATH --components-package PATH --component-manager-package PATH --completion-agent-package PATH --config-hub-package PATH --package-center-package PATH --gaming-manager-package PATH --hwd-detector-package PATH --hardware-driver-manager-package PATH --recovery-diagnostics-package PATH --crash-watch-package PATH --zeta-package PATH --hooks-package PATH --kernel-manager-package PATH --update-package PATH --welcome-package PATH --keyring-package PATH --wiki-package PATH --plymouth-theme-directory PATH [--output DIRECTORY]\n' "${0##*/}" >&2
+  printf 'Usage: %s --shelly-package PATH --calamares-package PATH --artwork-package PATH --catalog-package PATH --components-package PATH --component-manager-package PATH --completion-agent-package PATH --config-hub-package PATH --package-center-package PATH --gaming-manager-package PATH --hwd-detector-package PATH --hardware-driver-manager-package PATH --recovery-diagnostics-package PATH --crash-watch-package PATH --hooks-package PATH --kernel-manager-package PATH --update-package PATH --welcome-package PATH --keyring-package PATH --wiki-package PATH --plymouth-theme-directory PATH [--zeta-package PATH] [--output DIRECTORY]\n' "${0##*/}" >&2
 }
 
 profile_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
@@ -240,7 +240,9 @@ hwd_detector_package=$(realpath "$hwd_detector_package")
 hardware_driver_manager_package=$(realpath "$hardware_driver_manager_package")
 recovery_diagnostics_package=$(realpath "$recovery_diagnostics_package")
 crash_watch_package=$(realpath "$crash_watch_package")
-zeta_package=$(realpath "$zeta_package")
+if [[ -n "$zeta_package" ]]; then
+  zeta_package=$(realpath "$zeta_package")
+fi
 hooks_package=$(realpath "$hooks_package")
 kernel_manager_package=$(realpath "$kernel_manager_package")
 update_package=$(realpath "$update_package")
@@ -342,12 +344,14 @@ fi
 # 2026-11-10: 上游换了桌面前端(v1.5.0 起 zeta-desktop tar.gz, 旧 zetawork
 # Arch 包资产停产)。载荷门禁确保拉到的确实是新桌面 —— 旧 1.4.10 产物
 # 没有这些路径, 构建直接失败, 不会把旧桌面悄悄装进镜像。
-validate_package_artifact "$zeta_package" linxira-zeta \
-  usr/bin/zeta-desktop \
-  opt/linxira-zeta/zeta-desktop \
-  usr/share/applications/linxira-zeta.desktop \
-  usr/share/icons/hicolor/512x512/apps/linxira-zeta.png \
-  usr/share/licenses/linxira-zeta/LICENSE
+if [[ -n "$zeta_package" ]]; then
+  validate_package_artifact "$zeta_package" linxira-zeta \
+    usr/bin/zeta-desktop \
+    opt/linxira-zeta/zeta-desktop \
+    usr/share/applications/linxira-zeta.desktop \
+    usr/share/icons/hicolor/512x512/apps/linxira-zeta.png \
+    usr/share/licenses/linxira-zeta/LICENSE
+fi
 validate_package_artifact "$hooks_package" linxira-hooks \
   usr/bin/linxira-update-initramfs \
   usr/share/licenses/linxira-hooks/LICENSE
@@ -495,7 +499,6 @@ package_artifacts=(
   "$hardware_driver_manager_package"
   "$recovery_diagnostics_package"
   "$crash_watch_package"
-  "$zeta_package"
   "$hooks_package"
   "$kernel_manager_package"
   "$update_package"
@@ -503,6 +506,9 @@ package_artifacts=(
   "$keyring_package"
   "$wiki_package"
 )
+if [[ -n "$zeta_package" ]]; then
+  package_artifacts+=("$zeta_package")
+fi
 repo_artifacts=()
 for artifact in "${package_artifacts[@]}"; do
   destination="${repo_dir}/$(basename "$artifact")"
@@ -579,7 +585,8 @@ target_packages+=(amd-ucode intel-ucode)
 target_packages+=(pipewire-jack qt6-multimedia-ffmpeg mkinitcpio tesseract-data-eng)
 
 # 2026-10-25 决定: linxira-bio-sdk* 不进系统(它们也可能不在离线仓库)。
-# linxira-zeta 是系统默认组件(桌面版默认安装, 随 update 升级), 不在禁止列表。
+# 2026-11-30: Zeta 上游二进制仍在变动, 默认不随镜像发布; 仅在显式传入
+# --zeta-package 时才校验并放入构建仓库。target-packages 里暂时不列 Zeta。
 # 目标清单/桌面包清单里一旦出现 bio-sdk, 构建直接失败, 避免悄悄装进镜像。
 forbidden=$(printf '%s\n' "${target_packages[@]}" | grep -E '^linxira-bio-sdk(-|$)' || true)
 if [[ -n "$forbidden" ]]; then

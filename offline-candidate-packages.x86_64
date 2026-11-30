@@ -12,6 +12,7 @@ cosmic-applets
 cosmic-bg
 cosmic-comp
 cosmic-files
+cosmic-greeter
 cosmic-icon-theme
 cosmic-idle
 cosmic-launcher
@@ -44,7 +45,8 @@ plasma-pa
 plasma-systemmonitor
 polkit-kde-agent
 pop-icon-theme
-sddm
+plasma-meta
+plasma-login-manager
 spectacle
 systemsettings
 xdg-desktop-portal-cosmic

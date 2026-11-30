@@ -767,14 +767,8 @@ _TARGET_REPOS = (
         "SigLevel = Required DatabaseOptional\n"
         "Server = https://linxira-os.github.io/linxira-packages/$arch"
     ),
-    # 附加仓: Zeta 套件(体量超主仓单文件上限, 走 Release 资产托管的独立索引)。
-    # 段名必须与仓库索引文件名一致(linxira-zeta.db), 否则 pacman 找不到库。
-    (
-        "[linxira-zeta]\n"
-        "SigLevel = Required DatabaseOptional\n"
-        "Server = https://linxira-os.github.io/packages/zeta/$arch\n"
-        "Server = https://github.com/Linxira-OS/packages/releases/download/zeta-repo"
-    ),
+    # 2026-11-30: Zeta 暂不随镜像发布, 目标系统也不再登记 [linxira-zeta]。
+    # 等上游二进制定版后再把附加仓段加回来。
 )
 
 

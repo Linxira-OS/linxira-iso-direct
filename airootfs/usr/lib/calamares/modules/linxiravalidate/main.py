@@ -44,12 +44,12 @@ DESKTOP_REQUIREMENTS = {
             "cosmic-wallpapers",
             "cosmic-workspaces",
             "pop-icon-theme",
-            "sddm",
+            "cosmic-greeter",
             "xdg-desktop-portal-cosmic",
             "vulkan-swrast",
         ),
     ),
-    "desktop-plasma": ("plasma.desktop", ()),
+    "desktop-plasma": ("plasma.desktop", ("plasma-login-manager",)),
     # 2026-10-25: 只保留 Plasma + COSMIC 两个桌面, 其余桌面条目已从目录删除。
     # 2026-08-13: 无桌面模式 —— 无 session/无显示管理器校验
     "desktop-server": (None, ()),
@@ -59,6 +59,17 @@ DESKTOP_REQUIREMENTS = {
 
 
 SERVER_DESKTOPS = {"desktop-server", "desktop-server-minimal"}
+
+# Each desktop owns its login manager; never mix SDDM with cosmic-greeter.
+DESKTOP_DISPLAY_MANAGERS = {
+    "desktop-plasma": "plasmalogin.service",
+    "desktop-cosmic": "cosmic-greeter.service",
+}
+
+DESKTOP_LOGIN_PACKAGES = {
+    "desktop-plasma": "plasma-login-manager",
+    "desktop-cosmic": "cosmic-greeter",
+}
 
 
 def pretty_name():
@@ -533,9 +544,10 @@ def run():
         "wireplumber",
         "xdg-desktop-portal",
     )
-    # 2026-08-13: 服务器(无桌面)模式不要求 sddm/桌面 session; 最小服务器同理
-    if desktop not in SERVER_DESKTOPS:
-        required_packages = required_packages + ("sddm",)
+    # 2026-11-30: 每个桌面用自己的登录管理器; 服务器无登录管理器。
+    login_package = DESKTOP_LOGIN_PACKAGES.get(desktop)
+    if login_package:
+        required_packages = required_packages + (login_package,)
     # 2026-09-21: KDE 专属件只随 Plasma 桌面安装 —— 基线的 xdg-desktop-portal-kde
     # 会拖出 plasma-workspace 闭包, 留下残缺 plasma.desktop 会话(SDDM 选中即黑屏)
     if desktop == "desktop-plasma":
@@ -568,8 +580,9 @@ def run():
             failures.append(
                 f"installed package is older than the image: {package} {installed} (image {version})"
             )
-    if _package_installed(root, "gdm"):
-        failures.append("unsupported display manager installed: gdm")
+    for unsupported_dm in ("gdm", "sddm"):
+        if _package_installed(root, unsupported_dm):
+            failures.append("unsupported display manager installed: " + unsupported_dm)
 
     required_paths = (
         "/boot/initramfs-linux.img",
@@ -614,21 +627,23 @@ def run():
         required_paths = required_paths + (
             "/usr/share/wayland-sessions/" + selected_session,
         )
+        if desktop == "desktop-cosmic":
+            required_paths = required_paths + ("/etc/greetd/cosmic-greeter.toml",)
     required_paths = required_paths + BOOTLOADER_PATHS.get(bootloader, BOOTLOADER_PATHS["grub"])
     _require_paths(root, required_paths, failures)
-    if desktop not in SERVER_DESKTOPS:
-        state_path = Path(root) / "var/lib/sddm/state.conf"
-        expected_state = "[Last]\nSession=" + selected_session + "\n"
-        if not state_path.is_file():
-            failures.append("missing file: /var/lib/sddm/state.conf")
-        elif state_path.read_text(encoding="utf-8") != expected_state:
-            failures.append("SDDM default session does not match selected desktop: " + desktop)
 
-        display_manager = Path(root) / "etc/systemd/system/display-manager.service"
+    display_manager = Path(root) / "etc/systemd/system/display-manager.service"
+    expected_unit = DESKTOP_DISPLAY_MANAGERS.get(desktop)
+    if expected_unit:
+        expected_target = "/usr/lib/systemd/system/" + expected_unit
         if not display_manager.is_symlink():
-            failures.append("SDDM is not the sole display-manager service owner")
-        elif os.readlink(display_manager) != "/usr/lib/systemd/system/sddm.service":
-            failures.append("display-manager.service does not point to sddm.service")
+            failures.append("selected desktop does not own display-manager.service")
+        elif os.readlink(display_manager) != expected_target:
+            failures.append(
+                "display-manager.service does not point to " + expected_unit
+            )
+    elif display_manager.is_symlink() or display_manager.exists():
+        failures.append("server install must not own display-manager.service")
 
     _shared_target_checks(root, failures)
     if failures:

@@ -131,6 +131,19 @@ plymouth
 polkit-kde-agent
 power-profiles-daemon
 pyside6
+hicolor-icon-theme
+gtk-update-icon-cache
+# Agent accessibility / automation baseline: AT-SPI tree, Orca, accerciser
+# inspector, Wayland input/clipboard and the Qt Wayland platform plugin.
+at-spi2-core
+accerciser
+libqaccessibilityclient-qt6
+orca
+python-atspi
+qt6-wayland
+wl-clipboard
+xdotool
+ydotool
 pv
 qemu-guest-agent
 refind

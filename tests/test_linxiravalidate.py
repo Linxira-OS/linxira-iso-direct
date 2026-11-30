@@ -159,7 +159,7 @@ class InstalledSystemValidationTests(unittest.TestCase):
                 "cosmic-wallpapers",
                 "cosmic-workspaces",
                 "pop-icon-theme",
-                "sddm",
+                "cosmic-greeter",
                 "xdg-desktop-portal-cosmic",
                 "vulkan-swrast",
             ],
@@ -330,14 +330,17 @@ class InstalledSystemValidationTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "inconsistent"):
                 linxiravalidate._selection_requirements(temporary_root)
 
-    def test_validator_enforces_sddm_and_shared_portal_plumbing(self):
+    def test_validator_enforces_per_desktop_login_managers(self):
         source = MODULE_PATH.read_text(encoding="utf-8")
         for value in (
             '"wireplumber"',
             '"xdg-desktop-portal"',
             '"xdg-desktop-portal-kde"',
             '"gdm"',
-            '"/usr/lib/systemd/system/sddm.service"',
+            '"plasma-login-manager"',
+            '"desktop-plasma": "plasmalogin.service"',
+            '"desktop-cosmic": "cosmic-greeter.service"',
+            '"desktop-plasma": "plasma-login-manager"',
             '"plasma.desktop"',
             '"cosmic.desktop"',
         ):
@@ -420,7 +423,9 @@ class InstalledSystemValidationTests(unittest.TestCase):
         queried = []
         result = self._run_validator(["desktop-cosmic"], queried)
         self.assertIn("shelly", queried)
-        self.assertIn("sddm", queried)
+        self.assertIn("cosmic-greeter", queried)
+        # SDDM is only probed by the unsupported-display-manager check.
+        self.assertEqual(queried.count("sddm"), 1)
         self.assertNotIn("kinfocenter", queried)
         self.assertNotIn("plasma-systemmonitor", queried)
         self.assertNotIn("xdg-desktop-portal-kde", queried)
@@ -435,6 +440,9 @@ class InstalledSystemValidationTests(unittest.TestCase):
         self.assertIn("plasma-systemmonitor", queried)
         self.assertIn("xdg-desktop-portal-kde", queried)
         self.assertIn("wireplumber", queried)
+        self.assertIn("plasma-login-manager", queried)
+        # SDDM is only probed by the unsupported-display-manager check.
+        self.assertEqual(queried.count("sddm"), 1)
         self.assertIsNotNone(result)
         self.assertIn("missing file: /usr/share/wayland-sessions/plasma.desktop", result[1])
 

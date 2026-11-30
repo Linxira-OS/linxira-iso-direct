@@ -14,6 +14,16 @@ grub-btrfs
 git
 inotify-tools
 jq
+# Default shell layer: Bash is the fallback/system shell; Fish is the
+# competitor-parity default; Starship keeps prompt parity. Zsh/Nushell and
+# extra shell tools stay optional (Welcome/Catalog) to keep the ISO lean.
+fish
+starship
+btrfsmaintenance
+# Icon fallback/cache: third-party and first-party .desktop files resolve
+# consistently under both KDE and COSMIC.
+hicolor-icon-theme
+gtk-update-icon-cache
 linux
 linux-firmware
 linux-headers
@@ -35,7 +45,6 @@ linxira-crash-watch
 linxira-package-center
 linxira-update
 linxira-welcome
-linxira-zeta
 linxira-wiki
 networkmanager
 networkmanager-openvpn
@@ -47,6 +56,16 @@ plymouth
 power-profiles-daemon
 python
 pyside6
+# Agent accessibility / automation baseline: AT-SPI tree, Orca, Wayland input,
+# clipboard and the Qt Wayland platform plugin (COSMIC does not pull it).
+at-spi2-core
+libqaccessibilityclient-qt6
+orca
+python-atspi
+qt6-wayland
+wl-clipboard
+xdotool
+ydotool
 shelly
 sudo
 wireplumber

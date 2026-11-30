@@ -79,6 +79,16 @@ if [ "$BOOTLOADER" = "grub" ] && [ -x /usr/bin/grub-btrfsd ] && [ -f /usr/lib/sy
     log "grub-btrfsd 已启用 (timeshift 自动探测)"
 fi
 
+# 3.5 Btrfs 维护: scrub/balance/trim 定时器 (btrfsmaintenance 随 target 基线安装)
+#     默认配置 trim=none; 改成 weekly, 否则启用 timer 也不会执行。
+if [ -f /etc/default/btrfsmaintenance ]; then
+    sed -i 's/^BTRFS_TRIM_PERIOD=.*/BTRFS_TRIM_PERIOD="weekly"/' /etc/default/btrfsmaintenance
+fi
+if [ -f /usr/lib/systemd/system/btrfs-balance.timer ]; then
+    systemctl enable btrfsmaintenance-refresh.path btrfs-balance.timer btrfs-scrub.timer btrfs-trim.timer 2>/dev/null || true
+    log "btrfsmaintenance 定时器已启用 (balance/scrub/trim)"
+fi
+
 # 4. 引导只读快照所需 initramfs 钩子 (新增时重建 initramfs; 安装期已由 linxiraboot 处理)
 if [ "$BOOTLOADER" = "grub" ] && [ -f /usr/lib/initcpio/hooks/grub-btrfs-overlayfs ] && [ -f /etc/mkinitcpio.conf ]; then
     if ! grep -qE '^HOOKS=\(.*grub-btrfs-overlayfs' /etc/mkinitcpio.conf; then

@@ -46,7 +46,6 @@ default_packages=(
   linxira-welcome
   linxira-wiki
   linxira-keyring
-  linxira-zeta
 )
 
 packages=()
@@ -117,20 +116,26 @@ parse_db() { # <解包目录> <下载基地址>
 
 parse_db "$tmpdir" "${repo}/${arch}"
 
-# 附加仓索引(缺省不致命: 只有请求 zeta 包时才需要)
-zeta_db_ok=0
-for base in "$zeta_repo_url" "$zeta_repo_fallback"; do
-  printf 'Downloading %s ...\n' "${base%/}/linxira-zeta.db.tar.zst" >&2
-  if curl -fsSL "${base%/}/linxira-zeta.db.tar.zst" -o "$tmpdir/zeta.db.tar.zst" 2>/dev/null; then
-    zeta_repo_url=$base
-    zeta_db_ok=1
-    break
-  fi
+# 附加仓索引(缺省不致命): 只有显式请求 Zeta 包时才拉取。
+needs_zeta=0
+for pkg in "${packages[@]}"; do
+  [[ "$pkg" == linxira-zeta* ]] && needs_zeta=1
 done
-if (( zeta_db_ok )); then
-  mkdir -p "$tmpdir/zeta-db"
-  if bsdtar -xf "$tmpdir/zeta.db.tar.zst" -C "$tmpdir/zeta-db" 2>/dev/null; then
-    parse_db "$tmpdir/zeta-db" "${zeta_repo_url%/}"
+if (( needs_zeta )); then
+  zeta_db_ok=0
+  for base in "$zeta_repo_url" "$zeta_repo_fallback"; do
+    printf 'Downloading %s ...\n' "${base%/}/linxira-zeta.db.tar.zst" >&2
+    if curl -fsSL "${base%/}/linxira-zeta.db.tar.zst" -o "$tmpdir/zeta.db.tar.zst" 2>/dev/null; then
+      zeta_repo_url=$base
+      zeta_db_ok=1
+      break
+    fi
+  done
+  if (( zeta_db_ok )); then
+    mkdir -p "$tmpdir/zeta-db"
+    if bsdtar -xf "$tmpdir/zeta.db.tar.zst" -C "$tmpdir/zeta-db" 2>/dev/null; then
+      parse_db "$tmpdir/zeta-db" "${zeta_repo_url%/}"
+    fi
   fi
 fi
 

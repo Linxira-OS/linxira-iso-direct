@@ -171,16 +171,36 @@ class LiveSessionTests(unittest.TestCase):
         self.assertIn("Relogin=false", config)
         self.assertNotIn("Relogin=true", config)
 
-    def test_sddm_is_the_only_display_manager_owner(self):
+    def test_kickoff_uses_the_linxira_launcher_mark(self):
+        applets = (
+            PROFILE_ROOT
+            / "airootfs/etc/skel/.config/plasma-org.kde.plasma.desktop-appletsrc"
+        ).read_text(encoding="utf-8")
+        self.assertIn("icon=linxira-launcher-dark", applets)
+
+    def test_each_desktop_owns_its_login_manager(self):
+        # Live ISO stays on SDDM/Plasma; the installed target picks the login
+        # manager from the selected desktop inside linxirasession.
         links = (PROFILE_ROOT / "profile-symlinks.list").read_text(encoding="utf-8")
         self.assertIn(
             "airootfs/etc/systemd/system/display-manager.service|/usr/lib/systemd/system/sddm.service",
             links,
         )
         self.assertNotIn("gdm.service", links)
-        displaymanager = (PROFILE_ROOT / "airootfs/etc/calamares/modules/displaymanager.conf").read_text(encoding="utf-8")
-        self.assertIn("displaymanagers: [ sddm ]", displaymanager)
-        self.assertNotIn("gdm", displaymanager)
+        settings = (
+            PROFILE_ROOT / "airootfs/etc/calamares/settings.conf"
+        ).read_text(encoding="utf-8")
+        self.assertNotIn("displaymanager", settings)
+        events = (
+            PROFILE_ROOT
+            / "airootfs/usr/lib/calamares/modules/linxirasession/main.py"
+        ).read_text(encoding="utf-8")
+        self.assertIn('"desktop-plasma": "plasmalogin.service"', events)
+        self.assertIn('"desktop-cosmic": "cosmic-greeter.service"', events)
+        services = (
+            PROFILE_ROOT / "airootfs/etc/calamares/modules/services-systemd.conf"
+        ).read_text(encoding="utf-8")
+        self.assertNotIn("sddm.service", services)
 
     def test_gnome_wallpaper_defaults_have_an_explicit_tested_deferral(self):
         readme = (PROFILE_ROOT / "README.md").read_text(encoding="utf-8")
@@ -248,7 +268,8 @@ class LiveSessionTests(unittest.TestCase):
         self.assertNotIn("packagechooser@applications", settings)
         self.assertNotIn("packagechooser@components", settings)
         self.assertIn("linxirasoftware", settings)
-        self.assertIn("      - displaymanager\n      - linxirasession\n", settings)
+        self.assertIn("      - users\n      - linxirasession\n", settings)
+        self.assertNotIn("      - displaymanager\n", settings)
 
     def test_initramfs_jobs_are_ordered_and_consolefont_is_removed(self):
         settings = (PROFILE_ROOT / "airootfs/etc/calamares/settings.conf").read_text(encoding="utf-8")
@@ -266,20 +287,25 @@ class LiveSessionTests(unittest.TestCase):
         self.assertNotIn("calamares", target_packages)
         self.assertNotIn("archiso", target_packages)
 
-    def test_zeta_ships_by_default_while_bio_sdk_stays_forbidden(self):
-        # 2026-10-25: Zeta 是系统默认组件(桌面版预装、随 update 升级);
-        # bio-sdk 不进系统, 构建期必须硬拒绝。
-        # 2026-11-10: 上游桌面前端换代(v1.5.0 zeta-desktop tar.gz); 构建期
-        # 载荷门禁必须钉住新桌面路径, 旧 zetawork 产物不得入镜像。
+    def test_zeta_is_opt_in_while_bio_sdk_stays_forbidden(self):
+        # 2026-11-30: Zeta 上游二进制未定版, 默认不进镜像; 只有显式传入
+        # --zeta-package 时才校验并加入构建仓库。bio-sdk 仍然硬拒绝。
         target_packages = set(TARGET_PACKAGES.read_text(encoding="utf-8").splitlines())
-        self.assertIn("linxira-zeta", target_packages)
+        self.assertNotIn("linxira-zeta", target_packages)
         self.assertNotIn("linxira-bio-sdk", target_packages)
         build = BUILD_SCRIPT.read_text(encoding="utf-8")
         self.assertIn("grep -E '^linxira-bio-sdk(-|$)'", build)
         self.assertNotIn("grep -E '^linxira-(bio-sdk|zeta)", build)
+        self.assertIn("[--zeta-package PATH]", build)
+        self.assertIn('if [[ -n "$zeta_package" ]]; then', build)
         self.assertIn('validate_package_artifact "$zeta_package" linxira-zeta', build)
         self.assertIn("opt/linxira-zeta/zeta-desktop", build)
         self.assertIn("usr/share/applications/linxira-zeta.desktop", build)
+        target_config = (
+            PROFILE_ROOT
+            / "airootfs/usr/lib/calamares/modules/linxirapacstrap/main.py"
+        ).read_text(encoding="utf-8")
+        self.assertNotIn('"[linxira-zeta]\\n"', target_config)
 
     def test_system_software_is_package_owned_in_live_and_target(self):
         live_packages = set(LIVE_PACKAGES.read_text(encoding="utf-8").splitlines())

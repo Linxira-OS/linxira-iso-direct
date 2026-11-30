@@ -126,6 +126,12 @@ def run():
         _copy_file("/etc/fastfetch/config.d/linxira.jsonc", root)
         _copy_file("/etc/xdg/autostart/org.linxira.Welcome.desktop", root)
         _copy_file("/etc/skel/.bashrc", root)
+        _copy_file("/etc/linxira/shell/starship.toml", root)
+        _copy_file("/etc/profile.d/linxira-shell.sh", root)
+        _copy_file("/etc/skel/.zshrc", root)
+        _copy_file("/etc/skel/.config/fish/config.fish", root)
+        _copy_file("/etc/skel/.config/nushell/env.nu", root)
+        _copy_file("/etc/skel/.config/nushell/config.nu", root)
         if _plasma_selected():
             _copy_file("/etc/skel/.config/kdeglobals", root)
             _install_target_plasma_layout(

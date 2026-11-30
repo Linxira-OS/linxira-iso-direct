@@ -33,7 +33,7 @@ plugin=org.kde.plasma.kickoff
 
 [Containments][23][Applets][24][Configuration][General]
 favoritesPortedToKAstats=true
-icon=linxira
+icon=linxira-launcher-dark
 systemFavorites=suspend\\,hibernate\\,reboot\\,shutdown
 
 [Containments][23][Applets][24][Configuration][Shortcuts]
