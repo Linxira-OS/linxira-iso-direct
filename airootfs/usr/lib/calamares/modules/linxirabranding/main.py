@@ -148,6 +148,22 @@ def run():
                 "/etc/skel/.config/cosmic/com.system76.CosmicBackground/v1/all",
                 root,
             )
+            _copy_file(
+                "/etc/skel/.config/cosmic/com.system76.CosmicPanel.Panel/v1/opacity",
+                root,
+            )
+            _copy_file(
+                "/etc/skel/.config/cosmic/com.system76.CosmicPanel.Dock/v1/opacity",
+                root,
+            )
+            _copy_file(
+                "/etc/skel/.config/cosmic/com.system76.CosmicTheme.Mode/v1/is_dark",
+                root,
+            )
+            _copy_file(
+                "/etc/skel/.config/cosmic/com.system76.CosmicTheme.Mode/v1/auto_switch",
+                root,
+            )
 
         theme_source = Path("/usr/share/plymouth/themes/linxira")
         theme_target = Path(root) / "usr/share/plymouth/themes/linxira"

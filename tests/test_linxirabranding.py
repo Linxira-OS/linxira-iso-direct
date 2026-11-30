@@ -149,6 +149,34 @@ class BrandingConfigurationTests(unittest.TestCase):
         )
         self.assertIn("scaling_mode: Zoom", contents)
 
+    def test_cosmic_panel_and_dock_are_translucent(self):
+        source = MODULE_PATH.read_text(encoding="utf-8")
+        self.assertIn(
+            '"/etc/skel/.config/cosmic/com.system76.CosmicPanel.Panel/v1/opacity"',
+            source,
+        )
+        self.assertIn(
+            '"/etc/skel/.config/cosmic/com.system76.CosmicPanel.Dock/v1/opacity"',
+            source,
+        )
+        self.assertIn(
+            '"/etc/skel/.config/cosmic/com.system76.CosmicTheme.Mode/v1/is_dark"',
+            source,
+        )
+        skel = MODULE_PATH.parents[5] / "etc/skel/.config/cosmic"
+        self.assertEqual(
+            (skel / "com.system76.CosmicPanel.Panel/v1/opacity").read_text().strip(),
+            "0.78",
+        )
+        self.assertEqual(
+            (skel / "com.system76.CosmicPanel.Dock/v1/opacity").read_text().strip(),
+            "0.82",
+        )
+        self.assertEqual(
+            (skel / "com.system76.CosmicTheme.Mode/v1/is_dark").read_text().strip(),
+            "true",
+        )
+
     def test_kde_panel_pins_terminal_before_the_installer(self):
         panel = (
             MODULE_PATH.parents[5]

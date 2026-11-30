@@ -100,6 +100,8 @@ COSMIC uses the packaged `linxira-artwork` background at
 `/usr/share/backgrounds/linxira/origin-deep.png`; the installer copies the
 `com.system76.CosmicBackground/v1/all` config only when COSMIC is selected.
 `cosmic-bg` reads a PNG there because its image loader does not decode SVG.
+COSMIC also gets `is_dark=true` and panel/dock opacity 0.78/0.82; the panel
+requests the compositor blur when its theme enables frosted panels.
 
 Plasma installs the package-owned Breeze Dark colors, `kwinrc` blur
 (`blurEnabled=true`, strength 8, noise 2), and a translucent panel
