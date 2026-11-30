@@ -71,6 +71,7 @@ plugin=org.kde.plasma.showdesktop
 
 [Containments][23][General]
 AppletOrder=24;25;26;27;28;38;39
+panelOpacity=2
 
 [Containments][29]
 activityId=

@@ -113,6 +113,7 @@ class BrandingConfigurationTests(unittest.TestCase):
     def test_run_copies_dark_kde_defaults_to_target(self):
         source = MODULE_PATH.read_text(encoding="utf-8")
         self.assertIn('_copy_file("/etc/skel/.config/kdeglobals", root)', source)
+        self.assertIn('_copy_file("/etc/skel/.config/kwinrc", root)', source)
 
     def test_plasma_defaults_are_selection_aware(self):
         storage = types.SimpleNamespace(value=lambda key: {"selectedLeafIds": ["desktop-plasma"]})

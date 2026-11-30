@@ -101,6 +101,12 @@ COSMIC uses the packaged `linxira-artwork` background at
 `com.system76.CosmicBackground/v1/all` config only when COSMIC is selected.
 `cosmic-bg` reads a PNG there because its image loader does not decode SVG.
 
+Plasma installs the package-owned Breeze Dark colors, `kwinrc` blur
+(`blurEnabled=true`, strength 8, noise 2), and a translucent panel
+(`panelOpacity=2`). Application content and terminals stay opaque by default;
+blur is limited to the shell. This still needs a real Plasma session check for
+GPU cost and text contrast before it can be called visually accepted.
+
 This slice still requires disposable-VM installation and boot acceptance. BIOS,
 encryption, the responsive kernel profile, signed offline metadata, and initial
 Timeshift snapshot creation remain release blockers.
