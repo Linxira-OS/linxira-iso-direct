@@ -96,6 +96,11 @@ so this repository cannot validate their installed path without building the
 package or ISO. Plasma's existing package-owned wallpaper configuration remains
 unchanged.
 
+COSMIC uses the packaged `linxira-artwork` background at
+`/usr/share/backgrounds/linxira/origin-deep.png`; the installer copies the
+`com.system76.CosmicBackground/v1/all` config only when COSMIC is selected.
+`cosmic-bg` reads a PNG there because its image loader does not decode SVG.
+
 This slice still requires disposable-VM installation and boot acceptance. BIOS,
 encryption, the responsive kernel profile, signed offline metadata, and initial
 Timeshift snapshot creation remain release blockers.
