@@ -143,6 +143,10 @@ def run():
                 "/etc/skel/.config/cosmic/com.system76.CosmicAppList/v1/favorites",
                 root,
             )
+            _copy_file(
+                "/etc/skel/.config/cosmic/com.system76.CosmicBackground/v1/all",
+                root,
+            )
 
         theme_source = Path("/usr/share/plymouth/themes/linxira")
         theme_target = Path(root) / "usr/share/plymouth/themes/linxira"

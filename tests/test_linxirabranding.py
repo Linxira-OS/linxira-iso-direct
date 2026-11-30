@@ -131,6 +131,23 @@ class BrandingConfigurationTests(unittest.TestCase):
             source,
         )
 
+    def test_cosmic_background_uses_origin_deep(self):
+        source = MODULE_PATH.read_text(encoding="utf-8")
+        self.assertIn(
+            '"/etc/skel/.config/cosmic/com.system76.CosmicBackground/v1/all"',
+            source,
+        )
+        config = (
+            MODULE_PATH.parents[5]
+            / "etc/skel/.config/cosmic/com.system76.CosmicBackground/v1/all"
+        )
+        contents = config.read_text(encoding="utf-8")
+        self.assertIn(
+            'source: Path("/usr/share/backgrounds/linxira/origin-deep.png")',
+            contents,
+        )
+        self.assertIn("scaling_mode: Zoom", contents)
+
     def test_kde_panel_pins_terminal_before_the_installer(self):
         panel = (
             MODULE_PATH.parents[5]
