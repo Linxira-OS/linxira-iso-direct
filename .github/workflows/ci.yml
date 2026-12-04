@@ -4,6 +4,7 @@ on:
   push:
     branches: [main, master]
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -53,3 +54,30 @@ jobs:
         run: PYTHONPATH=src python -m unittest discover -s tests -v
       - working-directory: linxira-iso-direct
         run: python -m compileall -q src
+
+  catalog-contract:
+    # The installer consumes the packaged catalog, not the source tree.  Fetch
+    # the released package so source/package drift (the sddm incident) fails
+    # here instead of during a local image install.
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: linxira-iso-direct
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install archive tools
+        run: sudo apt-get update && sudo apt-get install -y libarchive-tools
+      - name: Fetch released linxira-catalog package
+        working-directory: linxira-iso-direct
+        run: bash scripts/fetch-linxira-packages.sh --output .ci-packages linxira-catalog
+      - name: Check packaged catalog against fixed manifests
+        working-directory: linxira-iso-direct
+        run: |
+          python scripts/check-catalog-manifests.py \
+            --catalog-package .ci-packages/linxira-catalog-*.pkg.tar.zst \
+            --target target-packages.x86_64 \
+            --minimal target-packages-minimal.x86_64 \
+            --candidate offline-candidate-packages.x86_64
