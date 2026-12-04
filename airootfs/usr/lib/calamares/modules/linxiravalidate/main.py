@@ -548,6 +548,14 @@ def run():
     login_package = DESKTOP_LOGIN_PACKAGES.get(desktop)
     if login_package:
         required_packages = required_packages + (login_package,)
+    # 产品策略: Zeta 只随桌面版安装, 通过 linxira-zeta 全家桶(meta + 两个
+    # payload)进入目标系统; 服务器/最小安装不校验也不要求它。
+    if desktop in ("desktop-plasma", "desktop-cosmic"):
+        required_packages = required_packages + (
+            "linxira-zeta",
+            "linxira-zeta-c-bin",
+            "linxira-zeta-ide",
+        )
     # 2026-09-21: KDE 专属件只随 Plasma 桌面安装 —— 基线的 xdg-desktop-portal-kde
     # 会拖出 plasma-workspace 闭包, 留下残缺 plasma.desktop 会话(SDDM 选中即黑屏)
     if desktop == "desktop-plasma":

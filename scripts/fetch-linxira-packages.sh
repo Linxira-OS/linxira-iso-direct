@@ -46,6 +46,11 @@ default_packages=(
   linxira-welcome
   linxira-wiki
   linxira-keyring
+  # Desktop-only Zeta bundle. Server/minimal installs do not select it, and
+  # the WSL rootfs forbids the whole linxira-zeta* family.
+  linxira-zeta
+  linxira-zeta-c-bin
+  linxira-zeta-ide
 )
 
 packages=()

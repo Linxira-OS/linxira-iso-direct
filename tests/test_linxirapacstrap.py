@@ -15,6 +15,7 @@ MODULE_PATH = PROFILE_ROOT / "airootfs/usr/lib/calamares/modules/linxirapacstrap
 CATALOG_PATH = PROFILE_ROOT.parent / "linxira-catalog/catalog/catalog-v3.json"
 BASELINE = PROFILE_ROOT / "target-packages.x86_64"
 CANDIDATES = PROFILE_ROOT / "offline-candidate-packages.x86_64"
+DESKTOP_EXTRAS = PROFILE_ROOT / "desktop-packages.x86_64"
 
 libcalamares = types.ModuleType("libcalamares")
 libcalamares.globalstorage = types.SimpleNamespace(value=lambda key: None)
@@ -168,6 +169,42 @@ class PacstrapSelectionTests(unittest.TestCase):
         self.assertFalse(result_plain["minimalBaseline"])
         self.assertIn("linxira-welcome", result_plain["baselinePackages"])
 
+    def test_desktop_extras_follow_only_desktop_selections(self):
+        extras = ["linxira-zeta", "linxira-zeta-c-bin", "linxira-zeta-ide"]
+        desktops = ["desktop-plasma", "desktop-cosmic"]
+
+        def select(requests):
+            selection = self.selection(requests)
+            with mock.patch.object(
+                libcalamares.globalstorage, "value", return_value=selection
+            ):
+                return linxirapacstrap._catalog_selection(
+                    self.config,
+                    self.baseline,
+                    self.candidates,
+                    desktop_extras=extras,
+                    desktop_extras_desktops=desktops,
+                )
+
+        self.assertEqual(
+            select({"desktop-plasma": "desktop-environments/desktop-plasma"})[
+                "desktopExtrasPackages"
+            ],
+            extras,
+        )
+        self.assertEqual(
+            select({"desktop-cosmic": "desktop-environments/desktop-cosmic"})[
+                "desktopExtrasPackages"
+            ],
+            extras,
+        )
+        self.assertEqual(
+            select({"desktop-server": "desktop-environments/desktop-server"})[
+                "desktopExtrasPackages"
+            ],
+            [],
+        )
+
     def test_online_reviewed_choice_is_installed_in_target(self):
         selection = self.selection(
             {
@@ -284,8 +321,11 @@ class PacstrapSelectionTests(unittest.TestCase):
         self.assertNotIn("uv", result["selectedPackages"])
 
     def test_input_method_follows_installer_locale(self):
-        # 2026-08-13: 中文安装保留 fcitx5 组; 非中文过滤(离线闭包仍含, 不装)
-        baseline = ["base", "fcitx5", "fcitx5-chinese-addons", "firefox"]
+        # 2026-11-30: 中文安装只保留 Fcitx5 + Rime; 非中文过滤
+        baseline = [
+            "base", "fcitx5", "fcitx5-rime",
+            "rime-luna-pinyin", "firefox",
+        ]
         self.assertEqual(
             linxirapacstrap._input_method_packages_for_locale(baseline, "zh_CN.UTF-8"),
             baseline,
@@ -300,7 +340,8 @@ class PacstrapSelectionTests(unittest.TestCase):
         )
 
     def test_chinese_input_method_preconfigured_for_zh_locale(self):
-        # 2026-08-14: zh 安装预写 /etc/environment IM 变量 + skel fcitx5 profile(默认拼音)
+        # 2026-11-30: zh 安装预写 IM 变量 + skel Fcitx5 profile(仅 Rime)
+        # + Rime 简体 Luna Pinyin 方案。
         import tempfile
 
         with tempfile.TemporaryDirectory() as root:
@@ -315,7 +356,16 @@ class PacstrapSelectionTests(unittest.TestCase):
             profile = os.path.join(root, "etc/skel/.config/fcitx5/profile")
             self.assertTrue(os.path.isfile(profile))
             with open(profile, encoding="utf-8") as handle:
-                self.assertIn("DefaultIM=pinyin", handle.read())
+                profile_content = handle.read()
+            self.assertIn("DefaultIM=rime", profile_content)
+            self.assertIn("Name=rime", profile_content)
+            self.assertNotIn("Name=pinyin", profile_content)
+            schema = os.path.join(
+                root, "etc/skel/.local/share/fcitx5/rime/default.custom.yaml"
+            )
+            self.assertTrue(os.path.isfile(schema))
+            with open(schema, encoding="utf-8") as handle:
+                self.assertIn("luna_pinyin_simp", handle.read())
 
     def test_chinese_input_method_skipped_for_non_zh_locale(self):
         import tempfile
@@ -327,6 +377,11 @@ class PacstrapSelectionTests(unittest.TestCase):
             )
             self.assertFalse(
                 os.path.exists(os.path.join(root, "etc/skel/.config/fcitx5/profile"))
+            )
+            self.assertFalse(
+                os.path.exists(
+                    os.path.join(root, "etc/skel/.local/share/fcitx5/rime/default.custom.yaml")
+                )
             )
 
     def test_catalog_drift_fails_closed(self):
@@ -496,8 +551,21 @@ class PacstrapSelectionTests(unittest.TestCase):
             self.assertIn("[linxira]", contents)
             self.assertIn("SigLevel = Required DatabaseOptional", contents)
             self.assertIn("https://linxira-os.github.io/linxira-packages/$arch", contents)
-            linxirapacstrap._enable_target_linxira_repo(Path(directory))
+            self.assertNotIn("[linxira-zeta]", contents)
+            linxirapacstrap._enable_target_linxira_repo(
+                Path(directory), include_zeta=True
+            )
+            contents = config.read_text(encoding="utf-8")
+            self.assertIn("[linxira-zeta]", contents)
+            self.assertIn("https://linxira-os.github.io/packages/zeta/$arch", contents)
+            linxirapacstrap._enable_target_linxira_repo(
+                Path(directory), include_zeta=True
+            )
             self.assertEqual(contents.count("[linxira]"), config.read_text(encoding="utf-8").count("[linxira]"))
+            self.assertEqual(
+                contents.count("[linxira-zeta]"),
+                config.read_text(encoding="utf-8").count("[linxira-zeta]"),
+            )
 
     def test_target_multilib_is_enabled_idempotently(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -682,6 +750,8 @@ class PacstrapSelectionTests(unittest.TestCase):
                 "repositoryPath": str(repository),
                 "packageManifest": str(BASELINE),
                 "candidateManifest": str(CANDIDATES),
+                "desktopExtrasManifest": str(DESKTOP_EXTRAS),
+                "desktopExtrasDesktops": ["desktop-plasma", "desktop-cosmic"],
             }
             with mock.patch.object(linxirapacstrap.os.path, "ismount", return_value=True), \
                  mock.patch.object(linxirapacstrap, "_catalog_selection", return_value=result), \

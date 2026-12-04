@@ -471,7 +471,16 @@ def _validate_selection_document(selection, leaves, bundles, roles):
         raise ValueError("selection violates a Catalog category constraint")
 
 
-def _catalog_selection(config, baseline_packages, candidate_packages, minimal_baseline=None):
+def _catalog_selection(
+    config,
+    baseline_packages,
+    candidate_packages,
+    minimal_baseline=None,
+    desktop_extras=None,
+    desktop_extras_desktops=None,
+):
+    desktop_extras = list(desktop_extras or [])
+    desktop_extras_desktops = set(desktop_extras_desktops or [])
     submitted = libcalamares.globalstorage.value(
         config.get("selectionKey", "linxiraSoftwareSelection")
     )
@@ -573,10 +582,28 @@ def _catalog_selection(config, baseline_packages, candidate_packages, minimal_ba
     )
     _validate_selection_document(selection, leaves, bundles, roles)
     desktop_ids = set(categories.get("desktop-environments", {}).get("children", []))
-    if len(set(expanded_ids) & desktop_ids) != 1:
+    unknown_extras_desktops = desktop_extras_desktops - desktop_ids
+    if unknown_extras_desktops:
+        raise ValueError(
+            "desktop extras reference unknown Catalog desktops: "
+            + ", ".join(sorted(unknown_extras_desktops))
+        )
+    selected_desktop_ids = set(expanded_ids) & desktop_ids
+    if len(selected_desktop_ids) != 1:
         raise ValueError("selection must contain exactly one desktop")
 
-    available_packages = set(baseline_packages) | set(candidate_packages)
+    # Zeta is a desktop-only product bundle. It is not baseline and not a
+    # Catalog leaf: the manifest is installed only when one of the configured
+    # desktop IDs is selected. Server and minimal selections get nothing.
+    desktop_extras_packages = []
+    if selected_desktop_ids & desktop_extras_desktops:
+        desktop_extras_packages = list(desktop_extras)
+
+    available_packages = (
+        set(baseline_packages)
+        | set(candidate_packages)
+        | set(desktop_extras_packages)
+    )
     baseline_package_set = set(baseline_packages)
     offline_package_set = set()
     offline_packages = []
@@ -647,6 +674,7 @@ def _catalog_selection(config, baseline_packages, candidate_packages, minimal_ba
         "catalogRelease": catalog["release"],
         "minimalBaseline": minimal_selected,
         "baselinePackages": baseline_packages,
+        "desktopExtrasPackages": desktop_extras_packages,
     }
 
 
@@ -767,18 +795,24 @@ _TARGET_REPOS = (
         "SigLevel = Required DatabaseOptional\n"
         "Server = https://linxira-os.github.io/linxira-packages/$arch"
     ),
-    # 2026-11-30: Zeta 暂不随镜像发布, 目标系统也不再登记 [linxira-zeta]。
-    # 等上游二进制定版后再把附加仓段加回来。
+    # Zeta 只随桌面安装; 服务器/最小安装不登记这个仓库。
+    (
+        "[linxira-zeta]\n"
+        "SigLevel = Required DatabaseOptional\n"
+        "Server = https://linxira-os.github.io/packages/zeta/$arch"
+    ),
 )
 
 
-def _enable_target_linxira_repo(root):
+def _enable_target_linxira_repo(root, include_zeta=False):
     """Append the signed Linxira repositories so installed Linxira packages
     remain tracked by linxira-update after first boot. Idempotent, per repo."""
     config_path = Path(root) / "etc/pacman.conf"
     contents = config_path.read_text(encoding="utf-8")
     for section in _TARGET_REPOS:
         name = section.split("\n", 1)[0]
+        if name == "[linxira-zeta]" and not include_zeta:
+            continue
         if re.search(rf"(?m)^{re.escape(name)}\s*$", contents):
             continue
         if not contents.endswith("\n"):
@@ -1062,25 +1096,30 @@ def _defer_online_items(result):
 
 
 def _input_method_packages_for_locale(baseline_packages, installer_locale):
-    """2026-08-13: 输入法按安装语言 —— 仅中文(zh_*)保留 fcitx5 组; 其余语言过滤。
-    Calamares locale 模块将选择写入 globalStorage["locale"] (如 zh_CN.UTF-8)。"""
+    """2026-11-30: 输入法按安装语言 —— 仅中文(zh_*)保留 Fcitx5 + Rime 组;
+    其余语言过滤。Calamares locale 模块将选择写入
+    globalStorage["locale"] (如 zh_CN.UTF-8)。"""
     if not isinstance(installer_locale, str) or installer_locale.startswith("zh"):
         return baseline_packages
-    filtered = [p for p in baseline_packages if not p.startswith("fcitx")]
+    filtered = [
+        p for p in baseline_packages
+        if not p.startswith(("fcitx", "rime-"))
+    ]
     if len(filtered) != len(baseline_packages):
         libcalamares.utils.debug(
-            "linxirapacstrap: non-Chinese locale; skipping fcitx input method packages"
+            "linxirapacstrap: non-Chinese locale; skipping Fcitx5/Rime input method packages"
         )
     return filtered
 
 
 def _configure_chinese_input_method(root, installer_locale):
-    """2026-08-14: 中文 locale 预配置输入法运行环境:
+    """2026-11-30: 中文 locale 预配置输入法运行环境:
     - /etc/environment: X11 IM 变量 (GTK_IM_MODULE/QT_IM_MODULE/XMODIFIERS)
-    - /etc/skel/.config/fcitx5/profile: 默认启用 pinyin (拼音/双拼由
-      fcitx5-chinese-addons 提供); users 模块创建用户时复制到新用户,
-      装完即可直接切换输入, 无需手动添加。
-    仅在 fcitx5 组随 zh locale 安装时生效; 失败仅警告不中断安装。"""
+    - /etc/skel/.config/fcitx5/profile: 只启用 Rime, 不预装/不写入 Pinyin。
+      Fcitx5 Pinyin 需要时由用户自行安装。
+    - /etc/skel/.local/share/fcitx5/rime/default.custom.yaml: 简体 Luna
+      Pinyin 方案 (luna_pinyin_simp), 首次登录由 Rime 部署。
+    仅在 Fcitx5 + Rime 组随 zh locale 安装时生效; 失败仅警告不中断安装。"""
     if not isinstance(installer_locale, str) or not installer_locale.startswith("zh"):
         return
     try:
@@ -1108,17 +1147,27 @@ def _configure_chinese_input_method(root, installer_locale):
                 "[Groups/0]\n"
                 "Name=Default\n"
                 "Default Layout=us\n"
-                "DefaultIM=pinyin\n"
+                "DefaultIM=rime\n"
                 "\n"
                 "[Groups/0/Items/0]\n"
                 "Name=keyboard-us\n"
                 "Layout=\n"
                 "\n"
                 "[Groups/0/Items/1]\n"
-                "Name=pinyin\n"
+                "Name=rime\n"
                 "Layout=\n"
             )
-        libcalamares.utils.debug("linxirapacstrap: preconfigured fcitx5 (pinyin default) for zh locale")
+        rime_dir = os.path.join(root, "etc/skel/.local/share/fcitx5/rime")
+        os.makedirs(rime_dir, exist_ok=True)
+        with open(os.path.join(rime_dir, "default.custom.yaml"), "w", encoding="utf-8") as handle:
+            handle.write(
+                "patch:\n"
+                "  schema_list:\n"
+                "    - schema: luna_pinyin_simp\n"
+            )
+        libcalamares.utils.debug(
+            "linxirapacstrap: preconfigured fcitx5 (Rime only) for zh locale"
+        )
     except OSError as error:
         libcalamares.utils.warning(
             "linxirapacstrap: fcitx5 preconfiguration failed (will configure manually): " + str(error)
@@ -1234,6 +1283,7 @@ def run():
     repository = config.get("repositoryPath")
     manifest = config.get("packageManifest")
     candidate_manifest = config.get("candidateManifest")
+    desktop_extras_manifest = config.get("desktopExtrasManifest")
 
     if not root or not os.path.ismount(root):
         return "Target is not mounted", "The target root mount is unavailable."
@@ -1254,15 +1304,29 @@ def run():
         return "Target package list is missing", str(manifest)
     if not candidate_manifest or not os.path.isfile(candidate_manifest):
         return "Offline candidate package list is missing", str(candidate_manifest)
+    if not desktop_extras_manifest or not os.path.isfile(desktop_extras_manifest):
+        return "Desktop extras package list is missing", str(desktop_extras_manifest)
+    desktop_extras_desktops = config.get("desktopExtrasDesktops")
+    if (
+        not isinstance(desktop_extras_desktops, list)
+        or not desktop_extras_desktops
+        or not all(isinstance(item, str) and item for item in desktop_extras_desktops)
+    ):
+        return (
+            "Desktop extras selection is invalid",
+            "desktopExtrasDesktops must be a non-empty string list.",
+        )
 
     try:
         baseline_packages = _manifest(manifest)
         candidate_packages = _manifest(candidate_manifest)
+        desktop_extras_packages = _manifest(desktop_extras_manifest)
         microcode = _microcode_package()
         if microcode:
             baseline_packages.append(microcode)
-        # 2026-08-13: 输入法按安装语言安装 —— 仅中文(zh_*)安装 fcitx5 组;
-        # 非中文 locale 从 baseline 过滤(离线闭包仍含, 体积策略不变)。
+        # 2026-11-30: 输入法按安装语言安装 —— 仅中文(zh_*)安装
+        # Fcitx5 + Rime 组; 非中文 locale 从 baseline 过滤
+        # (离线闭包仍含, 体积策略不变)。Fcitx5 Pinyin 保留为备选。
         # Calamares locale 模块将选择写入 globalStorage["locale"] (如 zh_CN.UTF-8)。
         installer_locale = libcalamares.globalstorage.value("locale")
         baseline_packages = _input_method_packages_for_locale(baseline_packages, installer_locale)
@@ -1271,11 +1335,20 @@ def run():
         minimal_manifest = config.get("minimalPackageManifest")
         if minimal_manifest and os.path.isfile(minimal_manifest):
             minimal_baseline = _manifest(minimal_manifest)
-        result = _catalog_selection(config, baseline_packages, candidate_packages, minimal_baseline)
+        result = _catalog_selection(
+            config,
+            baseline_packages,
+            candidate_packages,
+            minimal_baseline,
+            desktop_extras_packages,
+            desktop_extras_desktops,
+        )
         if result.get("minimalBaseline"):
             # 回执与后续流程必须记录"实际安装"的基线
             baseline_packages = result["baselinePackages"]
         else:
+            # Zeta 是桌面附加套件, 以实际安装基线记录; 服务器/最小安装保持为空。
+            baseline_packages.extend(result.get("desktopExtrasPackages", []))
             # fcitx5 预配置仅对标准基线有意义; 纯 Arch 最小安装无输入法包
             _configure_chinese_input_method(root, installer_locale)
         # 2026-09-27: 按引导器选择补装包 —— 必须在最小基线切换之后追加,
@@ -1408,7 +1481,10 @@ def run():
     # 2026-09-20: 「纯 Arch 最小安装」不启用 [linxira] 仓库/预同步 —— 纯原生。
     if not result.get("minimalBaseline"):
         try:
-            _enable_target_linxira_repo(root)
+            _enable_target_linxira_repo(
+                root,
+                include_zeta=bool(result.get("desktopExtrasPackages")),
+            )
             _enable_pacman_fetch(root)
         except (OSError, ValueError) as error:
             return "Target configuration could not be finalized", str(error)

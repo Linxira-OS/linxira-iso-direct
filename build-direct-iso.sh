@@ -2,7 +2,7 @@
 set -euo pipefail
 
 usage() {
-  printf 'Usage: %s --shelly-package PATH --calamares-package PATH --artwork-package PATH --catalog-package PATH --components-package PATH --component-manager-package PATH --completion-agent-package PATH --config-hub-package PATH --package-center-package PATH --gaming-manager-package PATH --hwd-detector-package PATH --hardware-driver-manager-package PATH --recovery-diagnostics-package PATH --crash-watch-package PATH --hooks-package PATH --kernel-manager-package PATH --update-package PATH --welcome-package PATH --keyring-package PATH --wiki-package PATH --plymouth-theme-directory PATH [--zeta-package PATH] [--output DIRECTORY]\n' "${0##*/}" >&2
+  printf 'Usage: %s --shelly-package PATH --calamares-package PATH --artwork-package PATH --catalog-package PATH --components-package PATH --component-manager-package PATH --completion-agent-package PATH --config-hub-package PATH --package-center-package PATH --gaming-manager-package PATH --hwd-detector-package PATH --hardware-driver-manager-package PATH --recovery-diagnostics-package PATH --crash-watch-package PATH --hooks-package PATH --kernel-manager-package PATH --update-package PATH --welcome-package PATH --keyring-package PATH --wiki-package PATH --plymouth-theme-directory PATH (--zeta-package PATH --zeta-package PATH --zeta-package PATH | --zeta-package-dir DIR) [--output DIRECTORY]\n' "${0##*/}" >&2
 }
 
 profile_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
@@ -20,7 +20,8 @@ hwd_detector_package=''
 hardware_driver_manager_package=''
 recovery_diagnostics_package=''
 crash_watch_package=''
-zeta_package=''
+zeta_packages=()
+zeta_package_dir=''
 hooks_package=''
 kernel_manager_package=''
 update_package=''
@@ -94,7 +95,12 @@ while [[ $# -gt 0 ]]; do
       ;;
     --zeta-package)
       [[ $# -ge 2 ]] || usage
-      zeta_package=$2
+      zeta_packages+=("$2")
+      shift 2
+      ;;
+    --zeta-package-dir)
+      [[ $# -ge 2 ]] || usage
+      zeta_package_dir=$2
       shift 2
       ;;
     --hooks-package)
@@ -215,6 +221,42 @@ validate_package_version() {
     exit 1
   fi
 }
+validate_zeta_packages() {
+  local artifact name version suite='' c_bin='' ide=''
+  (( $# == 3 )) || {
+    printf 'The Zeta desktop bundle needs exactly three artifacts: the suite meta package, c-bin, and ide.\n' >&2
+    exit 1
+  }
+  for artifact in "$@"; do
+    read -r name version < <(pacman -Qp "$artifact")
+    case "$name" in
+      linxira-zeta) suite=$artifact ;;
+      linxira-zeta-c-bin) c_bin=$artifact ;;
+      linxira-zeta-ide) ide=$artifact ;;
+      *)
+        printf 'Unexpected Zeta bundle artifact: %s\n' "$name" >&2
+        exit 1
+        ;;
+    esac
+  done
+  [[ -n "$suite" && -n "$c_bin" && -n "$ide" ]] || {
+    printf 'The Zeta desktop bundle must contain linxira-zeta, linxira-zeta-c-bin, and linxira-zeta-ide.\n' >&2
+    exit 1
+  }
+  # The suite package is dependency-only; its payload packages carry the
+  # commands. Requiring both payloads here keeps the offline repo complete
+  # even when upstream metadata lags behind the package repository.
+  if ! bsdtar -xOf "$suite" .PKGINFO | grep -q '^depend = linxira-zeta-c-bin'; then
+    printf 'The Zeta suite package does not depend on linxira-zeta-c-bin.\n' >&2
+    exit 1
+  fi
+  if ! bsdtar -xOf "$suite" .PKGINFO | grep -q '^depend = linxira-zeta-ide'; then
+    printf 'The Zeta suite package does not depend on linxira-zeta-ide; the desktop bundle would be incomplete.\n' >&2
+    exit 1
+  fi
+  validate_package_artifact "$c_bin" linxira-zeta-c-bin usr/bin/zetacode
+  validate_package_artifact "$ide" linxira-zeta-ide usr/bin/zetaide
+}
 command -v mkarchiso >/dev/null
 command -v pacman >/dev/null
 command -v repo-add >/dev/null
@@ -240,9 +282,26 @@ hwd_detector_package=$(realpath "$hwd_detector_package")
 hardware_driver_manager_package=$(realpath "$hardware_driver_manager_package")
 recovery_diagnostics_package=$(realpath "$recovery_diagnostics_package")
 crash_watch_package=$(realpath "$crash_watch_package")
-if [[ -n "$zeta_package" ]]; then
-  zeta_package=$(realpath "$zeta_package")
+if [[ -n "$zeta_package_dir" ]]; then
+  [[ ${#zeta_packages[@]} -eq 0 ]] || {
+    printf 'Use either --zeta-package or --zeta-package-dir, not both.\n' >&2
+    exit 1
+  }
+  zeta_package_dir=$(realpath "$zeta_package_dir")
+  mapfile -t zeta_packages < <(
+    find "$zeta_package_dir" -maxdepth 1 -type f \
+      \( -name 'linxira-zeta-[0-9]*.pkg.tar.zst' \
+         -o -name 'linxira-zeta-c-bin-*.pkg.tar.zst' \
+         -o -name 'linxira-zeta-ide-*.pkg.tar.zst' \) -print | sort
+  )
 fi
+if [[ ${#zeta_packages[@]} -eq 0 ]]; then
+  printf 'The desktop Zeta bundle requires --zeta-package-dir or three --zeta-package paths.\n' >&2
+  exit 1
+fi
+for index in "${!zeta_packages[@]}"; do
+  zeta_packages[$index]=$(realpath "${zeta_packages[$index]}")
+done
 hooks_package=$(realpath "$hooks_package")
 kernel_manager_package=$(realpath "$kernel_manager_package")
 update_package=$(realpath "$update_package")
@@ -341,17 +400,10 @@ if ! bsdtar -tf "$crash_watch_package" | grep -q 'linxira_crash_watch/skills/dia
   printf 'The crash-watch artifact does not contain the diagnose-crash skill.\n' >&2
   exit 1
 fi
-# 2026-11-10: 上游换了桌面前端(v1.5.0 起 zeta-desktop tar.gz, 旧 zetawork
-# Arch 包资产停产)。载荷门禁确保拉到的确实是新桌面 —— 旧 1.4.10 产物
-# 没有这些路径, 构建直接失败, 不会把旧桌面悄悄装进镜像。
-if [[ -n "$zeta_package" ]]; then
-  validate_package_artifact "$zeta_package" linxira-zeta \
-    usr/bin/zeta-desktop \
-    opt/linxira-zeta/zeta-desktop \
-    usr/share/applications/linxira-zeta.desktop \
-    usr/share/icons/hicolor/512x512/apps/linxira-zeta.png \
-    usr/share/licenses/linxira-zeta/LICENSE
-fi
+# Zeta is a desktop-only bundle. The suite meta package installs no files;
+# zetacode and zetaide are its required payloads. Server/minimal installs do
+# not select this bundle, and the WSL rootfs excludes the family outright.
+validate_zeta_packages "${zeta_packages[@]}"
 validate_package_artifact "$hooks_package" linxira-hooks \
   usr/bin/linxira-update-initramfs \
   usr/share/licenses/linxira-hooks/LICENSE
@@ -505,10 +557,8 @@ package_artifacts=(
   "$welcome_package"
   "$keyring_package"
   "$wiki_package"
+  "${zeta_packages[@]}"
 )
-if [[ -n "$zeta_package" ]]; then
-  package_artifacts+=("$zeta_package")
-fi
 repo_artifacts=()
 for artifact in "${package_artifacts[@]}"; do
   destination="${repo_dir}/$(basename "$artifact")"
@@ -546,12 +596,15 @@ fi
 target_manifest="${profile_copy}/target-packages.x86_64"
 minimal_manifest="${profile_copy}/target-packages-minimal.x86_64"
 candidate_manifest="${profile_copy}/offline-candidate-packages.x86_64"
+desktop_manifest="${profile_copy}/desktop-packages.x86_64"
 install -Dm644 "$target_manifest" \
   "${profile_copy}/airootfs/etc/calamares/target-packages.x86_64"
 install -Dm644 "$minimal_manifest" \
   "${profile_copy}/airootfs/etc/calamares/target-packages-minimal.x86_64"
 install -Dm644 "$candidate_manifest" \
   "${profile_copy}/airootfs/etc/calamares/offline-candidate-packages.x86_64"
+install -Dm644 "$desktop_manifest" \
+  "${profile_copy}/airootfs/etc/calamares/desktop-packages.x86_64"
 branding_dir="${profile_copy}/airootfs/etc/calamares/branding/linxira"
 bsdtar -xOf "$artwork_package" usr/share/linxira/linxira-logo.svg \
   >"${branding_dir}/linxira-logo.svg"
@@ -576,17 +629,22 @@ if ! printf '%s\n' "${target_packages[@]}" | grep -qx 'os-prober'; then
   exit 1
 fi
 mapfile -t candidate_packages < <(grep -v -E '^[[:space:]]*(#|$)' "$candidate_manifest")
+mapfile -t desktop_packages < <(grep -v -E '^[[:space:]]*(#|$)' "$desktop_manifest")
 # 2026-08-12 产品决策: 桌面包从无条件 baseline 拆出, 改为 catalog 选择驱动。
 # candidate 现为 Plasma(默认)+ COSMIC(第二个一等桌面, 2026-09-20)桌面包合集,
 # 需并入离线仓库, 使安装器在离线时也能按选择安装对应桌面(换桌面时不再强制装 KDE)。
 target_packages+=("${candidate_packages[@]}")
+# Zeta 是桌面附加套件, 不是所有安装模式的 baseline。这里只把它并进离线闭包;
+# 实际安装由 linxirapacstrap 在选中 Plasma/COSMIC 时追加, 服务器/最小安装不装。
+target_packages+=("${desktop_packages[@]}")
 target_packages+=(amd-ucode intel-ucode)
 # Resolve Arch virtual providers without making the ISO build interactive.
 target_packages+=(pipewire-jack qt6-multimedia-ffmpeg mkinitcpio tesseract-data-eng)
 
-# 2026-10-25 决定: linxira-bio-sdk* 不进系统(它们也可能不在离线仓库)。
-# 2026-11-30: Zeta 上游二进制仍在变动, 默认不随镜像发布; 仅在显式传入
-# --zeta-package 时才校验并放入构建仓库。target-packages 里暂时不列 Zeta。
+# 产品附加策略:
+# - linxira-bio-sdk* 不进任何默认系统(桌面/服务器/最小/WSL)。
+# - Zeta 只进桌面安装路径: desktop-packages.x86_64 由安装器按 Plasma/COSMIC
+#   选择追加; 服务器/最小安装不装。构建仓库仍携带完整套件闭包, 以便离线安装。
 # 目标清单/桌面包清单里一旦出现 bio-sdk, 构建直接失败, 避免悄悄装进镜像。
 forbidden=$(printf '%s\n' "${target_packages[@]}" | grep -E '^linxira-bio-sdk(-|$)' || true)
 if [[ -n "$forbidden" ]]; then

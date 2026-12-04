@@ -115,6 +115,37 @@ class BrandingConfigurationTests(unittest.TestCase):
         self.assertIn('_copy_file("/etc/skel/.config/kdeglobals", root)', source)
         self.assertIn('_copy_file("/etc/skel/.config/kwinrc", root)', source)
 
+    def test_terminal_defaults_use_fish_with_bash_login(self):
+        source = MODULE_PATH.read_text(encoding="utf-8")
+        self.assertIn('_copy_file("/etc/skel/.config/konsolerc", root)', source)
+        self.assertIn('_copy_file("/usr/share/konsole/Linxira.profile", root)', source)
+        self.assertIn(
+            '"/etc/skel/.config/cosmic/com.system76.CosmicTerm/v1/profiles"',
+            source,
+        )
+        self.assertNotIn("nushell", source)
+
+        users = (
+            MODULE_PATH.parents[5] / "etc/calamares/modules/users.conf"
+        ).read_text(encoding="utf-8")
+        self.assertIn("shell: /bin/bash", users)
+
+        konsolerc = (
+            MODULE_PATH.parents[5] / "etc/skel/.config/konsolerc"
+        ).read_text(encoding="utf-8")
+        self.assertIn("DefaultProfile=Linxira.profile", konsolerc)
+
+        konsole_profile = (
+            MODULE_PATH.parents[5] / "usr/share/konsole/Linxira.profile"
+        ).read_text(encoding="utf-8")
+        self.assertIn("Command=/usr/bin/fish", konsole_profile)
+
+        cosmic_profile = (
+            MODULE_PATH.parents[5]
+            / "etc/skel/.config/cosmic/com.system76.CosmicTerm/v1/profiles"
+        ).read_text(encoding="utf-8")
+        self.assertIn('command: "/usr/bin/fish"', cosmic_profile)
+
     def test_plasma_defaults_are_selection_aware(self):
         storage = types.SimpleNamespace(value=lambda key: {"selectedLeafIds": ["desktop-plasma"]})
         with mock.patch.object(linxirabranding.libcalamares, "globalstorage", storage, create=True):

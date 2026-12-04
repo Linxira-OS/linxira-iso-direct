@@ -14,9 +14,9 @@ grub-btrfs
 git
 inotify-tools
 jq
-# Default shell layer: Bash is the fallback/system shell; Fish is the
-# competitor-parity default; Starship keeps prompt parity. Zsh/Nushell and
-# extra shell tools stay optional (Welcome/Catalog) to keep the ISO lean.
+# Default shell layer: Bash is the system/login shell and the shell for
+# scripts/autostart; Fish is the interactive terminal default for KDE/COSMIC.
+# Starship keeps prompt parity; Zsh/Nushell and extra shell tools stay optional.
 fish
 starship
 btrfsmaintenance
@@ -92,11 +92,14 @@ dnsutils
 duf
 ethtool
 ffmpegthumbnailer
+# 2026-11-30: 中文默认只装 Rime (简体 Luna Pinyin)。
+# Fcitx5 Pinyin 不预装、不写入 profile；需要时由用户手动安装。
 fcitx5
-fcitx5-chinese-addons
 fcitx5-configtool
 fcitx5-gtk
 fcitx5-qt
+fcitx5-rime
+rime-luna-pinyin
 fsarchiver
 gst-libav
 gst-plugin-pipewire

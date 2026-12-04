@@ -179,8 +179,28 @@ class BootMenuTests(unittest.TestCase):
         self.assertIn("root=UUID=33f1e33a-e5e1-4676-a72c-67407ab050a2", script)
         self.assertIn("rootflags=subvol=@", script)
         self.assertIn("systemd.unit=multi-user.target", script)
-        self.assertIn("/@/boot/vmlinuz-linux", script)
-        self.assertIn("/@/boot/initramfs-linux.img", script)
+        # /boot is a separate vfat partition in this fixture: search that UUID,
+        # not the btrfs root, and use the filesystem-root kernel paths.
+        self.assertIn("search --no-floppy --fs-uuid --set=root abcd-ef01", script)
+        self.assertIn("linux /vmlinuz-linux", script)
+        self.assertIn("initrd /initramfs-linux.img", script)
+        self.assertNotIn("/@/boot/vmlinuz-linux", script)
+
+    def test_rescue_entry_uses_root_when_boot_is_not_separate(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "etc").mkdir()
+            (root / "etc/fstab").write_text(
+                "UUID=33f1e33a-e5e1-4676-a72c-67407ab050a2 / btrfs "
+                "rw,noatime,compress=zstd:3,subvol=@ 0 0\n",
+                encoding="utf-8",
+            )
+            grub_d = root / "etc/grub.d"
+            self.assertTrue(linxiraboot._write_rescue_entry(root, grub_d))
+            script = (grub_d / "41_linxira-rescue").read_text(encoding="utf-8")
+        self.assertIn("search --no-floppy --fs-uuid --set=root 33f1e33a", script)
+        self.assertIn("linux /@/boot/vmlinuz-linux", script)
+        self.assertIn("initrd /@/boot/initramfs-linux.img", script)
 
     def test_rescue_entry_skipped_when_fstab_unparseable(self):
         with tempfile.TemporaryDirectory() as directory:

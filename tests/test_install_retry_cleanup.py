@@ -60,6 +60,19 @@ class InstallRetryCleanupTests(unittest.TestCase):
         conf = PARTITION.read_text(encoding="utf-8")
         self.assertIn("initialPartitioningChoice: alongside", conf)
         self.assertIn("allowManualPartitioning: true", conf)
+        # MBR machines must keep the alongside/replace/manual paths. A single
+        # required gpt makes Calamares hide all of them and leave only erase.
+        self.assertIn("requiredPartitionTableType: [ gpt, msdos ]", conf)
+        self.assertNotIn("requiredPartitionTableType: gpt", conf)
+        self.assertNotIn("defaultPartitionTableType:", conf)
+        self.assertIn("drawNestedPartitions: true", conf)
+        self.assertIn("alwaysShowPartitionLabels: true", conf)
+        # Manual root must stay btrfs; the validator and snapshot stack assume
+        # @/@home/... subvolumes. Non-root data partitions may still be ext4.
+        self.assertRegex(
+            conf,
+            r'directoryFilesystemRestrictions:\s*\n\s*-\s*directory:\s*"/"\s*\n\s*allowedFilesystemTypes:\s*\[\s*btrfs\s*\]',
+        )
 
     def test_cleanup_script_is_executable_in_the_iso(self):
         # 2026-09-29 实测: 漏登记 file_permissions → 脚本 644 → pkexec 报

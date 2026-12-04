@@ -19,6 +19,7 @@ PACSTRAP_PATH = PROFILE_ROOT / "airootfs/usr/lib/calamares/modules/linxirapacstr
 VALIDATE_PATH = PROFILE_ROOT / "airootfs/usr/lib/calamares/modules/linxiravalidate/main.py"
 BASELINE = PROFILE_ROOT / "target-packages.x86_64"
 CANDIDATES = PROFILE_ROOT / "offline-candidate-packages.x86_64"
+DESKTOP_EXTRAS = PROFILE_ROOT / "desktop-packages.x86_64"
 
 libcalamares = types.ModuleType("libcalamares")
 libcalamares.globalstorage = types.SimpleNamespace(value=lambda key: None)
@@ -72,6 +73,8 @@ class BootloaderPackageWiringTests(unittest.TestCase):
                 "repositoryPath": str(repository),
                 "packageManifest": str(BASELINE),
                 "candidateManifest": str(CANDIDATES),
+                "desktopExtrasManifest": str(DESKTOP_EXTRAS),
+                "desktopExtrasDesktops": ["desktop-plasma", "desktop-cosmic"],
             }
             result = _selection_result(baseline, minimal=minimal)
             with mock.patch.object(linxirapacstrap.os.path, "ismount", return_value=True), \

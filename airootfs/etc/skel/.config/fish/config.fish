@@ -1,5 +1,6 @@
-# Linxira OS Fish profile. Bash stays the system/login default; this file is
-# used only when the user selects Fish in Welcome.
+# Linxira OS Fish profile. Bash remains the login/system shell and the shell
+# for scripts/autostart; Fish is the interactive default for the KDE and COSMIC
+# terminal applications.
 set -gx STARSHIP_CONFIG /etc/linxira/shell/starship.toml
 set -gx STARSHIP_CACHE $HOME/.cache/starship
 mkdir -p $STARSHIP_CACHE

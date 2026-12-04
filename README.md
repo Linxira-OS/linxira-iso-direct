@@ -35,15 +35,23 @@ official [linxira] repository first — see below):
   --package-center-package ./.linxira-packages/linxira-package-center-*.pkg.tar.zst \
   --welcome-package ./.linxira-packages/linxira-welcome-*.pkg.tar.zst \
   --keyring-package ./.linxira-packages/linxira-keyring-*.pkg.tar.zst \
+  --zeta-package-dir ./.linxira-packages \
   --plymouth-theme-directory ./linxira-plymouth-theme \
   --output ./out
 ```
 
-`scripts/fetch-linxira-packages.sh` downloads the full self-built package closure
-(18 packages) from the official `https://linxira-os.github.io/linxira-packages/x86_64`
-repository, so the official build is reproducible from released artifacts. Local
-`.pkg.tar.zst` paths remain supported for third-party packages that were cached
-locally; Linxira self-built packages should normally come from the official repo.
+`scripts/fetch-linxira-packages.sh` downloads the full self-built package closure,
+including the desktop-only Zeta suite and its two payloads, from the official
+`https://linxira-os.github.io/linxira-packages/x86_64` repository (and the
+`linxira-zeta` repository for Zeta), so the official build is reproducible from
+released artifacts. Local `.pkg.tar.zst` paths remain supported for third-party
+packages that were cached locally; Linxira self-built packages should normally
+come from the official repo.
+
+The Zeta bundle is mandatory: use `--zeta-package-dir` with the fetch output, or
+pass three explicit `--zeta-package` paths for the suite meta package,
+`linxira-zeta-c-bin`, and `linxira-zeta-ide`. The build verifies the suite's
+dependencies and both payload commands before packing anything.
 
 The wrapper validates each package identity and critical archive path, then
 copies the profile to a temporary directory and creates two repositories.
@@ -64,14 +72,44 @@ configuration before the SquashFS image is created.
 reliably when this profile is stored on Windows. The build wrapper recreates
 them in its temporary Linux profile before invoking `mkarchiso`.
 
+## Catalog contract CI
+
+The `catalog-contract` job downloads the released `linxira-catalog` package,
+extracts its packaged `catalog-v3.json`, and runs
+`scripts/check-catalog-manifests.py` against `target-packages.x86_64`,
+`target-packages-minimal.x86_64`, and `offline-candidate-packages.x86_64`.
+It fails when an `offlinePolicy: included` leaf names a package absent from
+those manifests, which is the failure class that previously let `sddm` reach a
+local install. The check uses the packaged artifact, not this repository's
+source catalog.
+
+## Product inclusion policy
+
+- **Bio SDK is never preinstalled.** `linxira-bio-sdk*` is forbidden in the
+  target and candidate manifests and is not part of the build artifact set.
+- **Zeta is desktop-only.** `desktop-packages.x86_64` contains
+  `linxira-zeta`, `linxira-zeta-c-bin`, and `linxira-zeta-ide`. The installer
+  appends that manifest only when the selected Catalog desktop is
+  `desktop-plasma` or `desktop-cosmic`; server and minimal installs do not
+  receive it. The packaged suite's own dependency metadata is checked at build
+  time, and the installed system registers `[linxira-zeta]` only when the
+  bundle was installed.
+- **WSL excludes both families.** `linxira-wsl` rejects `linxira-zeta*` and
+  `linxira-bio-sdk*` before and after package installation.
+- The full suite ships in the ISO's offline repository so desktop installs do
+  not require network access. This costs roughly 213 MiB compressed
+  (`c-bin` ~194 MiB + IDE ~19 MiB) even before Zeta Terminal; that is why it
+  is not part of the server, minimal, or WSL scopes.
+
 The current Calamares slice supports an unencrypted, GPT, Btrfs installation
 with the documented subvolumes, GRUB, `linux` plus `linux-lts`, Plasma, and
 Shelly. It validates required packages, kernels, GRUB configuration, Btrfs
 mounts, and absence of live-installer content before reporting success.
 
-The installer uses a fixed offline Plasma baseline and a separate reviewed
-offline candidate manifest. The repository contains their dependency union,
-but pacstrap adds only eligible included artifacts selected through Catalog v3.
+The installer uses a fixed offline Plasma baseline, a separate reviewed
+offline candidate manifest, and the desktop-only Zeta manifest. The repository
+contains their dependency union; pacstrap adds eligible included artifacts
+selected through Catalog v3 plus the Zeta bundle only for Plasma/COSMIC.
 Reviewed official Arch selections marked online-only are installed into the
 Calamares target before reboot. After the offline baseline initializes the
 target's official pacman configuration, mirrors, and keyring, Calamares runs a

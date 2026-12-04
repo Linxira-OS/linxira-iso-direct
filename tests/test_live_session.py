@@ -23,6 +23,7 @@ BOOT_CONFIGS = (
 LIVE_PACKAGES = PROFILE_ROOT / "packages.x86_64"
 TARGET_PACKAGES = PROFILE_ROOT / "target-packages.x86_64"
 CANDIDATE_PACKAGES = PROFILE_ROOT / "offline-candidate-packages.x86_64"
+DESKTOP_PACKAGES = PROFILE_ROOT / "desktop-packages.x86_64"
 PACMAN_CONFIG = PROFILE_ROOT / "pacman.conf"
 INSTALLER_METAINFO = (
     PROFILE_ROOT / "airootfs/usr/share/metainfo/org.linxira.Installer.metainfo.xml"
@@ -287,25 +288,39 @@ class LiveSessionTests(unittest.TestCase):
         self.assertNotIn("calamares", target_packages)
         self.assertNotIn("archiso", target_packages)
 
-    def test_zeta_is_opt_in_while_bio_sdk_stays_forbidden(self):
-        # 2026-11-30: Zeta 上游二进制未定版, 默认不进镜像; 只有显式传入
-        # --zeta-package 时才校验并加入构建仓库。bio-sdk 仍然硬拒绝。
+    def test_zeta_is_desktop_only_and_bio_sdk_stays_forbidden(self):
+        # 产品策略: Zeta 只随桌面安装, 通过 linxira-zeta 全家桶进入目标系统;
+        # bio-sdk 不进任何默认系统。目标清单本身不应无条件包含二者。
         target_packages = set(TARGET_PACKAGES.read_text(encoding="utf-8").splitlines())
+        candidate_packages = set(
+            CANDIDATE_PACKAGES.read_text(encoding="utf-8").splitlines()
+        )
+        desktop_packages = {
+            line.strip()
+            for line in DESKTOP_PACKAGES.read_text(encoding="utf-8").splitlines()
+            if line.strip() and not line.lstrip().startswith("#")
+        }
         self.assertNotIn("linxira-zeta", target_packages)
+        self.assertNotIn("linxira-zeta", candidate_packages)
         self.assertNotIn("linxira-bio-sdk", target_packages)
+        self.assertNotIn("linxira-bio-sdk", candidate_packages)
+        self.assertEqual(
+            desktop_packages,
+            {"linxira-zeta", "linxira-zeta-c-bin", "linxira-zeta-ide"},
+        )
         build = BUILD_SCRIPT.read_text(encoding="utf-8")
         self.assertIn("grep -E '^linxira-bio-sdk(-|$)'", build)
-        self.assertNotIn("grep -E '^linxira-(bio-sdk|zeta)", build)
-        self.assertIn("[--zeta-package PATH]", build)
-        self.assertIn('if [[ -n "$zeta_package" ]]; then', build)
-        self.assertIn('validate_package_artifact "$zeta_package" linxira-zeta', build)
-        self.assertIn("opt/linxira-zeta/zeta-desktop", build)
-        self.assertIn("usr/share/applications/linxira-zeta.desktop", build)
+        self.assertIn("--zeta-package-dir DIR", build)
+        self.assertIn("desktop-packages.x86_64", build)
+        self.assertIn('target_packages+=("${desktop_packages[@]}")', build)
+        self.assertIn('validate_zeta_packages "${zeta_packages[@]}"', build)
         target_config = (
             PROFILE_ROOT
             / "airootfs/usr/lib/calamares/modules/linxirapacstrap/main.py"
         ).read_text(encoding="utf-8")
-        self.assertNotIn('"[linxira-zeta]\\n"', target_config)
+        self.assertIn("desktopExtrasPackages", target_config)
+        self.assertIn("include_zeta=bool", target_config)
+        self.assertIn("[linxira-zeta]", target_config)
 
     def test_system_software_is_package_owned_in_live_and_target(self):
         live_packages = set(LIVE_PACKAGES.read_text(encoding="utf-8").splitlines())

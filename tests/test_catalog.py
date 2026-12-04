@@ -107,6 +107,9 @@ class CatalogTests(unittest.TestCase):
         # 已删除的桌面不得因残留而混入离线候选包
         for removed in ("xfce4", "lightdm", "gnome-shell", "sway", "i3-wm"):
             self.assertNotIn(removed, candidate_packages)
+        # 产品附加策略: Bio SDK 不进任何默认镜像; Zeta 只由桌面附加清单安装。
+        self.assertNotIn("linxira-bio-sdk", candidate_packages)
+        self.assertNotIn("linxira-zeta", candidate_packages)
 
         build = (PROFILE_ROOT / "build-direct-iso.sh").read_text(encoding="utf-8")
         self.assertIn('target_packages+=("${candidate_packages[@]}")', build)
@@ -149,13 +152,19 @@ class CatalogTests(unittest.TestCase):
         self.assertFalse(chromium["presentation"]["defaultSelected"])
         self.assertIn("firefox", packages)
         self.assertNotIn("chromium", packages)
-        # 2026-08-13 交接文档 Bug #3: 中文输入法缺失。fcitx5 组进离线基线必装,
-        # 环境变量由 airootfs/etc/environment 提供, 不进入 catalog(安装器不显示)。
-        self.assertTrue({"fcitx5", "fcitx5-chinese-addons", "fcitx5-configtool"}.issubset(packages))
+        # 2026-11-30: 中文默认只装 Rime; Fcitx5 Pinyin 不预装。
         self.assertTrue(
-            (PROFILE_ROOT / "airootfs/etc/environment").read_text(encoding="utf-8")
-            .splitlines()
-            .__contains__("GTK_IM_MODULE=fcitx")
+            {
+                "fcitx5",
+                "fcitx5-configtool",
+                "fcitx5-rime",
+                "rime-luna-pinyin",
+            }.issubset(packages)
+        )
+        self.assertNotIn("fcitx5-chinese-addons", packages)
+        self.assertNotIn(
+            "GTK_IM_MODULE=fcitx",
+            (PROFILE_ROOT / "airootfs/etc/environment").read_text(encoding="utf-8").splitlines(),
         )
 
 
