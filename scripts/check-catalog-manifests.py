@@ -7,6 +7,8 @@ source catalog tree is not enough: the source and the released package can drift
 (the sddm incident).  This script therefore accepts the actual ``.pkg.tar.zst``
 and fails when any ``offlinePolicy: included`` leaf names a package that is not
 present in target-packages, target-packages-minimal, or the offline candidates.
+It also verifies that the desktop leaves install the login manager their
+Calamares session module expects.
 """
 
 from __future__ import annotations
@@ -21,6 +23,10 @@ from typing import Iterable, Sequence
 
 CATALOG_MEMBER = "usr/share/linxira/catalog/catalog-v3.json"
 SECTIONS = ("desktops", "applications", "components")
+DISPLAY_MANAGER_PACKAGES = {
+    "desktop-plasma": "plasma-login-manager",
+    "desktop-cosmic": "cosmic-greeter",
+}
 
 
 class ContractError(Exception):
@@ -119,6 +125,30 @@ def included_artifacts(catalog: dict[str, object]) -> list[tuple[str, tuple[str,
     return found
 
 
+def missing_display_managers(catalog: dict[str, object]) -> list[tuple[str, str]]:
+    """Check that each desktop installs the login manager its session module expects."""
+    desktops = catalog.get("desktops", [])
+    if not isinstance(desktops, list):
+        raise ContractError("Catalog section desktops must be a list")
+    missing: list[tuple[str, str]] = []
+    for item in desktops:
+        if not isinstance(item, dict):
+            raise ContractError("Catalog section desktops contains a non-object")
+        leaf_id = item.get("id")
+        expected = DISPLAY_MANAGER_PACKAGES.get(leaf_id)
+        if expected is None:
+            continue
+        artifact = item.get("artifact")
+        ids = artifact.get("ids") if isinstance(artifact, dict) else None
+        if not isinstance(ids, list) or not all(
+            isinstance(package, str) and package for package in ids
+        ):
+            raise ContractError(f"{leaf_id}: artifact.ids is not a string list")
+        if expected not in ids:
+            missing.append((leaf_id, expected))
+    return missing
+
+
 def missing_artifacts(
     catalog: dict[str, object], manifests: Iterable[set[str]]
 ) -> list[tuple[str, str]]:
@@ -151,6 +181,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             read_manifest(args.candidate),
         )
         missing = missing_artifacts(catalog, manifests)
+        missing_managers = missing_display_managers(catalog)
     except ContractError as error:
         print(f"catalog contract error: {error}", file=sys.stderr)
         return 2
@@ -160,15 +191,20 @@ def main(argv: Sequence[str] | None = None) -> int:
         f"checked {len(included)} included Catalog leaves "
         f"({sum(len(packages) for _, packages in included)} package references)"
     )
+    if missing_managers:
+        print("desktop Catalog artifacts missing their display manager:", file=sys.stderr)
+        for leaf_id, package in missing_managers:
+            print(f"  {leaf_id}: {package}", file=sys.stderr)
     if not missing:
         print("included artifacts missing from fixed manifests: none")
-        return 0
-
-    print("included artifacts missing from fixed manifests:", file=sys.stderr)
-    for leaf_id, package in missing:
-        print(f"  {leaf_id}: {package}", file=sys.stderr)
-    print(f"missing package references: {len(missing)}", file=sys.stderr)
-    return 1
+    else:
+        print("included artifacts missing from fixed manifests:", file=sys.stderr)
+        for leaf_id, package in missing:
+            print(f"  {leaf_id}: {package}", file=sys.stderr)
+        print(f"missing package references: {len(missing)}", file=sys.stderr)
+    if missing or missing_managers:
+        return 1
+    return 0
 
 
 if __name__ == "__main__":

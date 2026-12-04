@@ -59,6 +59,26 @@ class CatalogManifestContractTests(unittest.TestCase):
         )
         self.assertEqual(missing, [])
 
+    def test_stale_desktop_catalog_login_manager_is_reported(self):
+        catalog = _catalog(
+            plasma_ids=["plasma-desktop", "sddm"],
+            cosmic_ids=["cosmic-session", "sddm"],
+        )
+        self.assertEqual(
+            contract.missing_display_managers(catalog),
+            [
+                ("desktop-plasma", "plasma-login-manager"),
+                ("desktop-cosmic", "cosmic-greeter"),
+            ],
+        )
+
+    def test_current_desktop_catalog_has_expected_login_managers(self):
+        catalog = _catalog(
+            plasma_ids=["plasma-desktop", "plasma-login-manager"],
+            cosmic_ids=["cosmic-session", "cosmic-greeter"],
+        )
+        self.assertEqual(contract.missing_display_managers(catalog), [])
+
     def test_online_only_artifacts_are_not_required_offline(self):
         catalog = _catalog(plasma_ids=["plasma-desktop"])
         catalog["applications"] = [
