@@ -47,6 +47,7 @@ polkit-kde-agent
 pop-icon-theme
 plasma-meta
 plasma-login-manager
+sddm
 spectacle
 systemsettings
 xdg-desktop-portal-cosmic
