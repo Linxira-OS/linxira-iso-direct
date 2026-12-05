@@ -1,8 +1,8 @@
 # Linxira OS GRUB theme — 24px
-# 纯黑底, 菜单居中; logo 用固定 2:1 像素尺寸, 不用百分比拉伸。
-desktop-color: "#000000"
+# 深色底, 菜单居中; logo 使用正方形标记, 与屏幕宽高比无关。
+desktop-color: "#0B1115"
 title-text: "Linxira OS"
-title-font: "DejaVu Sans Mono Bold 24"
+title-font: "DejaVu Sans Bold 24"
 title-color: "#F5F7FA"
 
 + boot_menu {
@@ -10,8 +10,8 @@ title-color: "#F5F7FA"
     top = 24%
     width = 60%
     height = 52%
-    item_font = "DejaVu Sans Mono Regular 24"
-    selected_item_font = "DejaVu Sans Mono Bold 24"
+    item_font = "DejaVu Sans Regular 24"
+    selected_item_font = "DejaVu Sans Bold 24"
     item_color = "#E5E7EB"
     selected_item_color = "#39D98A"
     item_height = 44
@@ -21,6 +21,7 @@ title-color: "#F5F7FA"
     icon_height = 0
     scrollbar = false
     menu_pixmap_style = "menu_*.png"
+    selected_item_pixmap_style = "select_*.png"
 }
 
 + label {
@@ -28,7 +29,7 @@ title-color: "#F5F7FA"
     top = 78%
     width = 60%
     align = "left"
-    font = "DejaVu Sans Mono Regular 24"
+    font = "DejaVu Sans Regular 24"
     color = "#9AA4B2"
     text = "Up/Down: select   Enter: boot"
 }
@@ -38,7 +39,7 @@ title-color: "#F5F7FA"
     left = 20%
     top = 82%
     align = "left"
-    font = "DejaVu Sans Mono Regular 24"
+    font = "DejaVu Sans Regular 24"
     color = "#9AA4B2"
     text = "%d"
 }
@@ -46,7 +47,7 @@ title-color: "#F5F7FA"
 + image {
     left = 80%
     top = 85%
-    width = 180
-    height = 90
+    width = 96
+    height = 96
     file = "logo.png"
 }

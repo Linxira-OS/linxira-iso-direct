@@ -77,11 +77,11 @@ class LiveSessionTests(unittest.TestCase):
         self.assertIn("x-scheme-handler/https=firefox.desktop", mimeapps)
         self.assertIn("text/html=firefox.desktop", mimeapps)
 
-    def test_grub_loads_png_support_before_the_background(self):
+    def test_grub_theme_does_not_stretch_the_fallback_splash(self):
         config = BOOT_CONFIGS[0].read_text(encoding="utf-8")
-        self.assertLess(config.index("insmod png"), config.index("background_image"))
+        self.assertIn("insmod png", config)
         self.assertIn('loadfont "/boot/grub/fonts/unicode.pf2"', config)
-        self.assertIn('background_image "/boot/grub/splash.png"', config)
+        self.assertNotIn('background_image "/boot/grub/splash.png"', config)
 
     def test_build_includes_the_grub_font_required_by_gfxterm(self):
         script = BUILD_SCRIPT.read_text(encoding="utf-8")

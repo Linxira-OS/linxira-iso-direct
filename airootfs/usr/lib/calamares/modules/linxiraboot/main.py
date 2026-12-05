@@ -49,10 +49,12 @@ GRUB_SETTINGS = [
     ("GRUB_TERMINAL_OUTPUT", '"gfxterm"'),
     ("GRUB_TIMEOUT_STYLE", '"menu"'),
     ("GRUB_THEME", '"/boot/grub/themes/linxira/theme-24.txt"'),
-    # 优先尝试高分辨率; 覆盖 16:9 / 16:10 / 21:9 / 4:3, 全部不支持时回退 auto。
-    ("GRUB_GFXMODE", '"3840x2160,3440x1440,2880x1800,2560x1600,2560x1440,2560x1080,1920x1200,1920x1080,1680x1050,1600x900,1440x900,1366x768,1280x800,1280x720,1024x768,auto"'),
+    # 优先尝试高分辨率; 覆盖 16:9 / 16:10 / 3:2 / 21:9, 全部不支持时回退 auto。
+    # 3:2 包含 Surface 2256x1504 与
+    # 3000x2000, 避免这些机器回退到 1024x768 后字体/Logo 比例失真。
+    ("GRUB_GFXMODE", '"3840x2400,3840x2160,3440x1440,3000x2000,2880x1920,2880x1800,2560x1700,2560x1600,2560x1440,2560x1080,2256x1504,2160x1440,1920x1280,1920x1200,1920x1080,1680x1050,1600x900,1440x900,1366x768,1280x800,1280x720,1024x768,auto"'),
     ("GRUB_GFXPAYLOAD_LINUX", '"keep"'),
-    # 主题自己用 desktop-color 画纯黑底; 不再叠加旧 splash, 避免分辨率拉伸发糊。
+    # 主题自己用 desktop-color 画深色底; 不再叠加旧 splash, 避免分辨率拉伸发糊。
     ("GRUB_BACKGROUND", '""'),
     ("GRUB_COLOR_NORMAL", '"light-gray/black"'),
     ("GRUB_COLOR_HIGHLIGHT", '"black/light-cyan"'),
@@ -442,25 +444,37 @@ def _write_windows_entry(root, grub_script_dir):
 THEME_SELECTOR = """#!/bin/sh
 exec tail -n +3 "$0"
 # 2026-10-26: 按实际分辨率选主题变体(原生分辨率, 不强制降分辨率)。
+# 2026-12-05: 增加 64/80/96px 档; 高 DPI 不再固定 48px。Logo 为正方形,
+# 16:9 / 16:10 / 3:2 共用同一套主题, 不随屏幕宽高比拉伸。
 theme_dir=/boot/grub/themes/linxira
 if loadfont "$theme_dir/fonts/linxira-ui-24.pf2" ; then
+    loadfont "$theme_dir/fonts/linxira-ui-20.pf2"
     loadfont "$theme_dir/fonts/linxira-ui-32.pf2"
     loadfont "$theme_dir/fonts/linxira-ui-40.pf2"
     loadfont "$theme_dir/fonts/linxira-ui-48.pf2"
-    loadfont "$theme_dir/fonts/linxira-ui-20.pf2"
+    loadfont "$theme_dir/fonts/linxira-ui-64.pf2"
+    loadfont "$theme_dir/fonts/linxira-ui-80.pf2"
+    loadfont "$theme_dir/fonts/linxira-ui-96.pf2"
     loadfont "$theme_dir/fonts/linxira-ui-bold-20.pf2"
     loadfont "$theme_dir/fonts/linxira-ui-bold-24.pf2"
     loadfont "$theme_dir/fonts/linxira-ui-bold-32.pf2"
     loadfont "$theme_dir/fonts/linxira-ui-bold-40.pf2"
     loadfont "$theme_dir/fonts/linxira-ui-bold-48.pf2"
+    loadfont "$theme_dir/fonts/linxira-ui-bold-64.pf2"
+    loadfont "$theme_dir/fonts/linxira-ui-bold-80.pf2"
+    loadfont "$theme_dir/fonts/linxira-ui-bold-96.pf2"
     ui=20
     if [ -n "$gfxheight" ]; then
-        if [ "$gfxheight" -gt 2000 ]; then
+        if [ "$gfxheight" -gt 2500 ]; then
+            ui=96
+        elif [ "$gfxheight" -gt 1900 ]; then
+            ui=80
+        elif [ "$gfxheight" -gt 1500 ]; then
+            ui=64
+        elif [ "$gfxheight" -gt 1300 ]; then
             ui=48
-        elif [ "$gfxheight" -gt 1400 ]; then
+        elif [ "$gfxheight" -gt 950 ]; then
             ui=40
-        elif [ "$gfxheight" -gt 1000 ]; then
-            ui=32
         elif [ "$gfxheight" -gt 700 ]; then
             ui=24
         fi

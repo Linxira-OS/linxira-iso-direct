@@ -1,0 +1,53 @@
+# Linxira OS GRUB theme — 96px
+# 深色底, 菜单居中; logo 使用正方形标记, 与屏幕宽高比无关。
+desktop-color: "#0B1115"
+title-text: "Linxira OS"
+title-font: "DejaVu Sans Bold 96"
+title-color: "#F5F7FA"
+
++ boot_menu {
+    left = 20%
+    top = 24%
+    width = 60%
+    height = 52%
+    item_font = "DejaVu Sans Regular 96"
+    selected_item_font = "DejaVu Sans Bold 96"
+    item_color = "#E5E7EB"
+    selected_item_color = "#39D98A"
+    item_height = 172
+    item_padding = 34
+    item_spacing = 24
+    icon_width = 0
+    icon_height = 0
+    scrollbar = false
+    menu_pixmap_style = "menu_*.png"
+    selected_item_pixmap_style = "select_*.png"
+}
+
++ label {
+    left = 20%
+    top = 78%
+    width = 60%
+    align = "left"
+    font = "DejaVu Sans Regular 96"
+    color = "#9AA4B2"
+    text = "Up/Down: select   Enter: boot"
+}
+
++ label {
+    id = "__timeout__"
+    left = 20%
+    top = 82%
+    align = "left"
+    font = "DejaVu Sans Regular 96"
+    color = "#9AA4B2"
+    text = "%d"
+}
+
++ image {
+    left = 80%
+    top = 85%
+    width = 256
+    height = 256
+    file = "logo.png"
+}
