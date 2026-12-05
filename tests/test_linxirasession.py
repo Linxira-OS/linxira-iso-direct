@@ -118,6 +118,87 @@ class DesktopSessionTests(unittest.TestCase):
         self.assertIn(("mask", "sddm.service"), calls)
         link.assert_called_once_with(root, "plasmalogin.service")
 
+    def test_plasma_autologin_writes_drop_in(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            linxirasession._configure_plasma_autologin(root, "alice")
+            config = root / "etc/plasmalogin.conf.d/10-linxira-autologin.conf"
+            self.assertEqual(
+                config.read_text(encoding="utf-8"),
+                "[Autologin]\nUser=alice\nSession=plasma.desktop\n",
+            )
+
+    def test_plasma_autologin_is_removed_when_disabled(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            config = root / "etc/plasmalogin.conf.d/10-linxira-autologin.conf"
+            config.parent.mkdir(parents=True)
+            config.write_text("[Autologin]\nUser=alice\n", encoding="utf-8")
+            linxirasession._configure_plasma_autologin(root, None)
+            self.assertFalse(config.exists())
+
+    def test_cosmic_autologin_sets_greetd_initial_session(self):
+        import tomllib
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            config = root / "etc/greetd/cosmic-greeter.toml"
+            config.parent.mkdir(parents=True)
+            config.write_text(
+                '[terminal]\nvt = "1"\n\n'
+                '[default_session]\ncommand = "cosmic-greeter-start"\n'
+                'user = "cosmic-greeter"\n',
+                encoding="utf-8",
+            )
+            launcher = root / "usr/bin/start-cosmic"
+            launcher.parent.mkdir(parents=True)
+            launcher.touch()
+            linxirasession._configure_cosmic_autologin(root, "alice")
+            data = tomllib.loads(config.read_text(encoding="utf-8"))
+            self.assertEqual(data["terminal"]["vt"], "1")
+            self.assertEqual(data["default_session"]["command"], "cosmic-greeter-start")
+            self.assertEqual(
+                data["initial_session"],
+                {"command": "/usr/bin/start-cosmic", "user": "alice"},
+            )
+
+    def test_cosmic_autologin_is_removed_when_disabled(self):
+        import tomllib
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            config = root / "etc/greetd/cosmic-greeter.toml"
+            config.parent.mkdir(parents=True)
+            config.write_text(
+                '[default_session]\ncommand = "cosmic-greeter-start"\n'
+                'user = "cosmic-greeter"\n\n'
+                '[initial_session]\ncommand = "/usr/bin/start-cosmic"\n'
+                'user = "alice"\n',
+                encoding="utf-8",
+            )
+            linxirasession._configure_cosmic_autologin(root, None)
+            data = tomllib.loads(config.read_text(encoding="utf-8"))
+            self.assertNotIn("initial_session", data)
+            self.assertEqual(data["default_session"]["user"], "cosmic-greeter")
+
+    def test_run_applies_autologin_for_selected_desktop(self):
+        temporary, root = self.target("desktop-plasma")
+        units = root / "usr/lib/systemd/system"
+        units.mkdir(parents=True)
+        (units / "plasmalogin.service").touch()
+        GLOBALSTORE["rootMountPoint"] = str(root)
+        GLOBALSTORE["autoLoginUser"] = "alice"
+        try:
+            with mock.patch("os.path.ismount", return_value=True), mock.patch.object(
+                linxirasession, "_systemctl"
+            ), mock.patch.object(linxirasession, "_link_display_manager"):
+                self.assertIsNone(linxirasession.run())
+        finally:
+            GLOBALSTORE.clear()
+        config = root / "etc/plasmalogin.conf.d/10-linxira-autologin.conf"
+        self.assertIn("User=alice", config.read_text(encoding="utf-8"))
+        temporary.cleanup()
+
     def test_missing_or_multiple_desktops_fail_closed(self):
         for selected in ([], ["desktop-plasma", "desktop-cosmic"], ["desktop-cosmic", "desktop-server"]):
             with self.subTest(selected=selected), tempfile.TemporaryDirectory() as directory:

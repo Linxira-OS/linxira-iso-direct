@@ -108,7 +108,62 @@ def _require_session_file(root, session):
         raise ValueError("selected session file is missing: " + session)
 
 
-def _configure_plasma(root, session):
+def _autologin_user():
+    """Return the Calamares autologin user, or None when the checkbox is off."""
+    value = libcalamares.globalstorage.value("autoLoginUser")
+    return value if isinstance(value, str) and value else None
+
+
+def _configure_plasma_autologin(root, username):
+    # Plasma Login Manager reads drop-ins from /etc/plasmalogin.conf.d/.
+    config = Path(root) / "etc/plasmalogin.conf.d/10-linxira-autologin.conf"
+    if not username:
+        config.unlink(missing_ok=True)
+        return
+    config.parent.mkdir(parents=True, exist_ok=True)
+    config.write_text(
+        "[Autologin]\n"
+        f"User={username}\n"
+        "Session=plasma.desktop\n",
+        encoding="utf-8",
+    )
+
+
+def _strip_toml_section(text, section):
+    lines = []
+    skipping = False
+    for line in text.splitlines():
+        stripped = line.strip()
+        if stripped.startswith("[") and stripped.endswith("]"):
+            skipping = stripped == section
+            if skipping:
+                continue
+        if not skipping:
+            lines.append(line)
+    return "\n".join(lines).rstrip()
+
+
+def _configure_cosmic_autologin(root, username):
+    # greetd runs the initial session before starting the greeter; this is the
+    # supported autologin path for cosmic-greeter.
+    config = Path(root) / "etc/greetd/cosmic-greeter.toml"
+    if not config.is_file():
+        if username:
+            raise ValueError("cosmic-greeter configuration is missing")
+        return
+    text = _strip_toml_section(config.read_text(encoding="utf-8"), "[initial_session]")
+    if username:
+        if not (Path(root) / "usr/bin/start-cosmic").is_file():
+            raise ValueError("cosmic session launcher is missing")
+        text += (
+            "\n\n[initial_session]\n"
+            'command = "/usr/bin/start-cosmic"\n'
+            f"user = {json.dumps(username)}\n"
+        )
+    config.write_text(text + "\n", encoding="utf-8")
+
+
+def _configure_plasma(root, session, autologin_user=None):
     _require_session_file(root, session)
     _systemctl(root, "unmask", "plasmalogin.service")
     _systemctl(root, "enable", "plasmalogin.service")
@@ -116,9 +171,10 @@ def _configure_plasma(root, session):
     _systemctl(root, "mask", "greetd.service")
     _systemctl(root, "mask", "cosmic-greeter.service")
     _link_display_manager(root, "plasmalogin.service")
+    _configure_plasma_autologin(root, autologin_user)
 
 
-def _configure_cosmic(root, session):
+def _configure_cosmic(root, session, autologin_user=None):
     _require_session_file(root, session)
     if not _unit_path(root, "cosmic-greeter.service").is_file():
         raise ValueError("cosmic-greeter.service is missing")
@@ -128,6 +184,7 @@ def _configure_cosmic(root, session):
     _systemctl(root, "mask", "greetd.service")
     _systemctl(root, "enable", "cosmic-greeter-daemon.service")
     _link_display_manager(root, "cosmic-greeter.service")
+    _configure_cosmic_autologin(root, autologin_user)
 
 
 def _configure_server(root):
@@ -144,10 +201,11 @@ def run():
     try:
         desktop = _selected_desktop(root)
         session = DESKTOP_SESSIONS.get(desktop)
+        autologin_user = _autologin_user()
         if desktop == "desktop-plasma":
-            _configure_plasma(root, session)
+            _configure_plasma(root, session, autologin_user)
         elif desktop == "desktop-cosmic":
-            _configure_cosmic(root, session)
+            _configure_cosmic(root, session, autologin_user)
         else:
             _configure_server(root)
     except (
