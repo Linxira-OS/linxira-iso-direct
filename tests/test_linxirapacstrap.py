@@ -360,6 +360,12 @@ class PacstrapSelectionTests(unittest.TestCase):
             self.assertIn("DefaultIM=rime", profile_content)
             self.assertIn("Name=rime", profile_content)
             self.assertNotIn("Name=pinyin", profile_content)
+            config = os.path.join(root, "etc/skel/.config/fcitx5/config")
+            self.assertTrue(os.path.isfile(config))
+            with open(config, encoding="utf-8") as handle:
+                config_content = handle.read()
+            self.assertIn("[Behavior]", config_content)
+            self.assertIn("ActiveByDefault=True", config_content)
             schema = os.path.join(
                 root, "etc/skel/.local/share/fcitx5/rime/default.custom.yaml"
             )
@@ -377,6 +383,9 @@ class PacstrapSelectionTests(unittest.TestCase):
             )
             self.assertFalse(
                 os.path.exists(os.path.join(root, "etc/skel/.config/fcitx5/profile"))
+            )
+            self.assertFalse(
+                os.path.exists(os.path.join(root, "etc/skel/.config/fcitx5/config"))
             )
             self.assertFalse(
                 os.path.exists(

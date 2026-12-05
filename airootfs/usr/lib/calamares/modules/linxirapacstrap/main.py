@@ -1117,6 +1117,8 @@ def _configure_chinese_input_method(root, installer_locale):
     - /etc/environment: X11 IM 变量 (GTK_IM_MODULE/QT_IM_MODULE/XMODIFIERS)
     - /etc/skel/.config/fcitx5/profile: 只启用 Rime, 不预装/不写入 Pinyin。
       Fcitx5 Pinyin 需要时由用户自行安装。
+    - /etc/skel/.config/fcitx5/config: 中文安装默认激活输入法, 避免新用户
+      登录后仍停在 keyboard-us / inactive 状态。
     - /etc/skel/.local/share/fcitx5/rime/default.custom.yaml: 简体 Luna
       Pinyin 方案 (luna_pinyin_simp), 首次登录由 Rime 部署。
     仅在 Fcitx5 + Rime 组随 zh locale 安装时生效; 失败仅警告不中断安装。"""
@@ -1156,6 +1158,12 @@ def _configure_chinese_input_method(root, installer_locale):
                 "[Groups/0/Items/1]\n"
                 "Name=rime\n"
                 "Layout=\n"
+            )
+        config = os.path.join(root, "etc/skel/.config/fcitx5/config")
+        with open(config, "w", encoding="utf-8") as handle:
+            handle.write(
+                "[Behavior]\n"
+                "ActiveByDefault=True\n"
             )
         rime_dir = os.path.join(root, "etc/skel/.local/share/fcitx5/rime")
         os.makedirs(rime_dir, exist_ok=True)

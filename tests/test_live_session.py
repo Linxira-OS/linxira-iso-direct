@@ -357,7 +357,7 @@ class LiveSessionTests(unittest.TestCase):
         for variable, version in (
             ("components_package", "0.8.3-4"),
             ("hwd_detector_package", "1.23.0-3"),
-            ("hardware_driver_manager_package", "0.4.1-1"),
+            ("hardware_driver_manager_package", "0.4.2-1"),
         ):
             self.assertIn(f'validate_package_version "${variable}" {version}', build)
 
