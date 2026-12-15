@@ -37,7 +37,8 @@ official [linxira] repository first — see below):
   --keyring-package ./.linxira-packages/linxira-keyring-*.pkg.tar.zst \
   --zeta-package-dir ./.linxira-packages \
   --plymouth-theme-directory ./linxira-plymouth-theme \
-  --output ./out
+  --output ./out \
+  --sign --signing-key D477286C296F1E1C35735E52B22DF3E636274191
 ```
 
 `scripts/fetch-linxira-packages.sh` downloads the full self-built package closure,
@@ -52,6 +53,44 @@ The Zeta bundle is mandatory: use `--zeta-package-dir` with the fetch output, or
 pass three explicit `--zeta-package` paths for the suite meta package,
 `linxira-zeta-c-bin`, and `linxira-zeta-ide`. The build verifies the suite's
 dependencies and both payload commands before packing anything.
+
+## Release signing
+
+`--sign` requires `--signing-key FINGERPRINT`; the build fails with the usage
+text instead of guessing which secret key should represent a release.
+`--gnupg-home DIR` points `gpg` at the keyring holding the secret key (or export
+`GNUPGHOME`). The private key is never stored in this repository. Omit `--sign`
+for a local development build; anything published, test build or release, must be
+signed.
+
+After `mkarchiso` succeeds, the wrapper signs every `*.iso` produced by this run
+as `<iso>.sig`, writes `SHA256SUMS` over those images, and signs it as
+`SHA256SUMS.sig` with the same key. Any signing or verification failure fails the
+whole build. Without `--sign`, the build behaves exactly as before.
+
+Verify a published image, checking the signer fingerprint and not only the exit
+status:
+
+```bash
+./scripts/verify-release.sh \
+  --key E1A4155F457D1481CA85EE6BF9D157739534BC29 \
+  --input ./out/linxira-<version>-x86_64.iso \
+  --signature ./out/linxira-<version>-x86_64.iso.sig
+(cd ./out && sha256sum -c SHA256SUMS)
+```
+
+Or directly with `gpg`:
+
+```bash
+gpg --verify <iso>.sig <iso>
+gpg --verify SHA256SUMS.sig SHA256SUMS
+gpg --fingerprint E1A4155F457D1481CA85EE6BF9D157739534BC29
+```
+
+Expected signer: primary `E1A4 155F 457D 1481 CA85 EE6B F9D1 5773 9534 BC29`,
+signing subkey `D477 286C 296F 1E1C 3573 5E52 B22D F3E6 3627 4191` (expires
+2027-08-04). The signature proves origin and integrity only; it does not promote
+a test build to a release — all seven gates and a manifest are still required.
 
 The wrapper validates each package identity and critical archive path, then
 copies the profile to a temporary directory and creates two repositories.

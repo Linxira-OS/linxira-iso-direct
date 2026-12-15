@@ -2,7 +2,7 @@
 set -euo pipefail
 
 usage() {
-  printf 'Usage: %s --shelly-package PATH --calamares-package PATH --artwork-package PATH --catalog-package PATH --components-package PATH --component-manager-package PATH --completion-agent-package PATH --config-hub-package PATH --package-center-package PATH --gaming-manager-package PATH --hwd-detector-package PATH --hardware-driver-manager-package PATH --recovery-diagnostics-package PATH --crash-watch-package PATH --hooks-package PATH --kernel-manager-package PATH --update-package PATH --welcome-package PATH --keyring-package PATH --wiki-package PATH --plymouth-theme-directory PATH (--zeta-package PATH --zeta-package PATH --zeta-package PATH | --zeta-package-dir DIR) [--output DIRECTORY]\n' "${0##*/}" >&2
+  printf 'Usage: %s --shelly-package PATH --calamares-package PATH --artwork-package PATH --catalog-package PATH --components-package PATH --component-manager-package PATH --completion-agent-package PATH --config-hub-package PATH --package-center-package PATH --gaming-manager-package PATH --hwd-detector-package PATH --hardware-driver-manager-package PATH --recovery-diagnostics-package PATH --crash-watch-package PATH --hooks-package PATH --kernel-manager-package PATH --update-package PATH --welcome-package PATH --keyring-package PATH --wiki-package PATH --plymouth-theme-directory PATH (--zeta-package PATH --zeta-package PATH --zeta-package PATH | --zeta-package-dir DIR) [--output DIRECTORY] [--sign --signing-key FINGERPRINT [--gnupg-home DIR]]\n' "${0##*/}" >&2
 }
 
 profile_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
@@ -30,6 +30,9 @@ keyring_package=''
 wiki_package=''
 plymouth_theme_directory=''
 output_dir="${profile_dir}/out"
+sign_build=''
+signing_key=''
+gnupg_home=''
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -153,6 +156,20 @@ while [[ $# -gt 0 ]]; do
       output_dir=$2
       shift 2
       ;;
+    --sign)
+      sign_build=1
+      shift
+      ;;
+    --signing-key)
+      [[ $# -ge 2 ]] || usage
+      signing_key=$2
+      shift 2
+      ;;
+    --gnupg-home)
+      [[ $# -ge 2 ]] || usage
+      gnupg_home=$2
+      shift 2
+      ;;
     -h|--help)
       usage
       exit 0
@@ -189,6 +206,22 @@ if [[ -z "$shelly_package" || ! -f "$shelly_package" ||
       ! -f "$plymouth_theme_directory/watermark.png" ||
       ! -f "$plymouth_theme_directory/animation-0001.png" ||
       ! -f "$plymouth_theme_directory/throbber-0001.png" ]]; then
+  usage
+  exit 2
+fi
+
+# ISO signing is opt-in; ask for the key explicitly instead of guessing which
+# secret key on the build host should represent a release.
+if [[ -n "$sign_build" ]]; then
+  [[ -n "$signing_key" ]] || { usage; exit 2; }
+  command -v gpg >/dev/null || { printf '错误: --sign 需要 gpg\n' >&2; exit 1; }
+  [[ -x "${profile_dir}/scripts/sign-release.sh" ]] ||
+    { printf '错误: 缺少签名脚本 %s\n' "${profile_dir}/scripts/sign-release.sh" >&2; exit 1; }
+  if [[ -n "$gnupg_home" ]]; then
+    [[ -d "$gnupg_home" ]] || { printf '错误: GNUPGHOME 目录不存在: %s\n' "$gnupg_home" >&2; exit 1; }
+    gnupg_home=$(realpath "$gnupg_home")
+  fi
+elif [[ -n "$signing_key" || -n "$gnupg_home" ]]; then
   usage
   exit 2
 fi
@@ -449,6 +482,9 @@ cleanup() {
   # do not re-download the ~2.1G target package set (pacman reuses cached
   # files). Only transient dirs are removed.
   rm -rf "$profile_copy" "$work_dir" "$pacman_db" 2>/dev/null || true
+  if [[ -n "${iso_marker:-}" ]]; then
+    rm -f -- "$iso_marker"
+  fi
 }
 trap cleanup EXIT
 
@@ -719,6 +755,9 @@ if [[ -f $profile_pacman_conf ]]; then
   }
 fi
 
+if [[ -n "$sign_build" ]]; then
+  iso_marker=$(mktemp "${build_parent}/.linxira-iso-marker.XXXXXX")
+fi
 sudo -n env PROFILE_COPY="$profile_copy" WORK_DIR="$work_dir" OUTPUT_DIR="$output_dir" \
   bash -euo pipefail -c '
     cleanup() {
@@ -727,3 +766,36 @@ sudo -n env PROFILE_COPY="$profile_copy" WORK_DIR="$work_dir" OUTPUT_DIR="$outpu
     trap cleanup EXIT
     mkarchiso -v -w "$WORK_DIR" -o "$OUTPUT_DIR" "$PROFILE_COPY"
   '
+
+# ISO detached signatures (2026-12-10): sign only the images produced by this
+# run, then emit SHA256SUMS and sign it with the same key. Any failure fails the
+# build. Without --sign nothing about the build changes.
+if [[ -n "$sign_build" ]]; then
+  mapfile -t built_isos < <(find "$output_dir" -maxdepth 1 -type f -name '*.iso' \
+    -newer "$iso_marker" -print | LC_ALL=C sort)
+  if [[ ${#built_isos[@]} -eq 0 ]]; then
+    printf '错误: 本次构建未在 %s 产出新 ISO, 无法签名\n' "$output_dir" >&2
+    rm -f -- "$iso_marker"
+    exit 1
+  fi
+
+  sign_args=()
+  [[ -n "$gnupg_home" ]] && sign_args+=(--gnupg-home "$gnupg_home")
+  iso_names=()
+  for iso in "${built_isos[@]}"; do
+    "${profile_dir}/scripts/sign-release.sh" --key "$signing_key" \
+      --input "$iso" "${sign_args[@]}"
+    iso_names+=("$(basename -- "$iso")")
+  done
+
+  ( cd "$output_dir" && sha256sum -- "${iso_names[@]}" > SHA256SUMS )
+  "${profile_dir}/scripts/sign-release.sh" --key "$signing_key" \
+    --input "${output_dir}/SHA256SUMS" "${sign_args[@]}"
+
+  printf '发布校验与签名:\n'
+  for iso in "${built_isos[@]}"; do
+    printf '  %s\n  %s.sig\n' "$iso" "$iso"
+  done
+  printf '  %s/SHA256SUMS\n  %s/SHA256SUMS.sig\n' "$output_dir" "$output_dir"
+  rm -f -- "$iso_marker"
+fi
